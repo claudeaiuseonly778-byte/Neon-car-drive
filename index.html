@@ -639,6 +639,34 @@ const CARS = [
      snd:{ base:24, mul:1.32, wave:'triangle', filt:310, q:0.75 }, stats:[79,88,75,60] }
 ];
 
+// Engine architecture profiles drive separate firing-pulse, induction and EV-motor layers.
+// This is synthesized locally with Web Audio, so no external sound files are needed.
+const ENGINE_LAYOUT = {
+  apex:{cyl:4, exhaust:.72, induction:.56, tone:'i4'},
+  wrx:{cyl:4, exhaust:.78, induction:.72, tone:'boxer4'},
+  s15:{cyl:4, exhaust:.76, induction:.82, tone:'i4'},
+  charger:{cyl:8, exhaust:1.28, induction:.48, tone:'v8'},
+  gtr:{cyl:6, exhaust:.96, induction:.82, tone:'i6'},
+  jeep:{cyl:6, exhaust:.94, induction:.42, tone:'v6'},
+  phantom:{cyl:12, exhaust:.64, induction:.24, tone:'v12'},
+  amg:{cyl:8, exhaust:1.12, induction:.64, tone:'v8'},
+  baja:{cyl:8, exhaust:1.38, induction:.88, tone:'raceV8'},
+  gt3:{cyl:6, exhaust:1.12, induction:.9, tone:'flat6'},
+  valkyrie:{cyl:10, exhaust:1.04, induction:1.0, tone:'v10'},
+  p911:{cyl:6, exhaust:1.12, induction:.88, tone:'flat6'},
+  lrev:{cyl:12, exhaust:1.18, induction:.96, tone:'v12'},
+  sf90:{cyl:8, exhaust:1.04, induction:.82, tone:'v8Hybrid'},
+  chiron:{cyl:16, exhaust:1.12, induction:1.08, tone:'w16'},
+  m750:{cyl:8, exhaust:1.05, induction:1.02, tone:'v8TwinTurbo'},
+  m5cs:{cyl:8, exhaust:1.08, induction:.74, tone:'v8'},
+  g63:{cyl:8, exhaust:1.2, induction:.54, tone:'v8'},
+  rrsv:{cyl:8, exhaust:.72, induction:.35, tone:'luxV8'},
+  grsupra:{cyl:6, exhaust:.98, induction:.84, tone:'i6Turbo'},
+  mustang:{cyl:8, exhaust:1.32, induction:.45, tone:'crossplaneV8'},
+  r8v10:{cyl:10, exhaust:1.13, induction:.83, tone:'v10'},
+  cyber:{cyl:0, exhaust:0, induction:.12, tone:'electric', ev:true}
+};
+
 const EDIT_SONGS_META = [
   { name:'SQUID GAME PHONK', vibe:'DARK / TACTICAL' },
   { name:'MATRIX PHONK', vibe:'HYPER / SPEED' },
@@ -2373,6 +2401,123 @@ function buildCybertruck(ctx) {
   addWheelArch(ctx, 0.075);
 }
 
+// ---- Sculpted cars: one dedicated builder each ----
+const sDark=new T.MeshStandardMaterial({color:0x05070a,roughness:.55,metalness:.4,side:T.DoubleSide});
+const sBronze=new T.MeshStandardMaterial({color:0xb0793a,roughness:.28,metalness:.92});
+const sZ=(c,u,y,x=0)=>new T.Vector3(x,c.baseY+y,u*c.L);
+function sShape(c,p){const s=new T.Shape();s.moveTo(p[0][0]*c.L,p[0][1]);for(const q of p.slice(1))q.length>2?s.quadraticCurveTo(q[2]*c.L,q[3],q[0]*c.L,q[1]):s.lineTo(q[0]*c.L,q[1]);return s;}
+function sEx(c,s,w,mat,bev=.035,squeeze){const d=w-2*bev,g=new T.ExtrudeGeometry(s,{depth:d,bevelSize:bev,bevelThickness:bev,bevelSegments:2,curveSegments:12,bevelEnabled:bev>0});
+  g.translate(0,0,-d/2);g.rotateY(-Math.PI/2);g.translate(0,c.baseY,0);
+  if(squeeze){const a=g.attributes.position;for(let i=0;i<a.count;i++)a.setX(i,a.getX(i)*squeeze(a.getZ(i)/c.L,a.getY(i)-c.baseY));}
+  g.computeVertexNormals();return carMesh(g,mat);}
+function sPaint(c,v){const user=save.finish&&save.finish!=='gloss';const m=user?paintMat:(v.mat||(v.mat=new T.MeshPhysicalMaterial(Object.assign({clearcoatRoughness:.05,side:T.DoubleSide},v.finish))));m.color.copy(paintMat.color);return m;}
+function sArc(c,z,n,extra){const cy=c.wheelR-c.baseY,R=c.wheelR*1.13+extra,a=Math.asin(clamp(-cy/R,-.9,.9)),span=Math.PI-2*a,r=R/Math.cos(span/(2*n));
+  return Array.from({length:n+1},(_,i)=>[z+r*Math.cos(a+span*i/n),cy+r*Math.sin(a+span*i/n)]);}
+// lower body: top outline front->rear, underside gets hollow wheel wells
+function sBody(c,top,n,mat,squeeze){const s=sShape(c,top);for(const z of [c.wheelZ,-c.wheelZ]){const p=sArc(c,z,n,.04);s.lineTo(p[0][0],0);p.forEach(q=>s.lineTo(q[0],q[1]));s.lineTo(p[n][0],0);}
+  s.lineTo(top[0][0]*c.L,top[0][1]);return sEx(c,s,c.W*.98,mat,.04,squeeze);}
+function sFlare(c,n,t,w,mat){for(const z of [-c.wheelZ,c.wheelZ]){const i=sArc(c,z,n,.02),o=sArc(c,z,n,.02+t),s=new T.Shape();s.moveTo(...i[0]);[...i.slice(1),...o.reverse()].forEach(q=>s.lineTo(...q));
+  for(const k of [-1,1])sEx(c,s,w,mat,.015).position.x=k*(c.W*.49);}}
+// glasshouse with tumblehome, painted roof skin and thin pillars
+function sCab(c,glass,roof,w0,w1,mat,pillars=[]){const y0=glass[0][1],y1=Math.max(...glass.map(p=>p[1])),f=(u,y)=>1-(1-w1/w0)*clamp((y-y0)/(y1-y0),0,1);
+  sEx(c,sShape(c,glass),c.W*w0,carWindowMat,.02,f);sEx(c,sShape(c,roof),c.W*w1+.04,mat,.015);
+  for(const [a,b] of pillars)for(const k of [-1,1])sBar(c,[a[0],a[1],k*c.W*w0/2],[b[0],b[1],k*c.W*w1/2],.055,mat);}
+function sBar(c,a,b,t,mat){const A=sZ(c,...a),B=sZ(c,...b),m=carMesh(new T.BoxGeometry(t,t,A.distanceTo(B)),mat);m.position.copy(A).add(B).multiplyScalar(.5);m.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),B.sub(A).normalize());return m;}
+function sBox(c,w,h,d,x,y,z,mat){const m=carMesh(new T.BoxGeometry(w,h,d),mat);m.position.set(x,c.baseY+y,z);return m;}
+function sDisc(c,x,y,z,r,mat,d=.04){const m=carMesh(new T.CylinderGeometry(r,r,d,24),mat);m.rotation.x=Math.PI/2;m.position.set(x,c.baseY+y,z);return m;}
+function sSide(c,pts,x,mat){for(const k of [-1,1])addCarQuad(pts.map(([u,y])=>[k*x,c.baseY+y,u*c.L]),mat);}
+function sWing(c,u,y,h,w,mat){for(const k of [-1,1]){sBar(c,[u-.02,y,k*w*.3],[u+.01,y+h,k*w*.3],.05,mat);sBox(c,.04,.2,.34,k*w/2,y+h,(u+.01)*c.L,mat);}sBox(c,w,.05,.3,0,y+h,(u+.01)*c.L,mat);}
+function sMirrors(c,u,y,mat){for(const k of [-1,1]){sBar(c,[u,y,k*c.W*.44],[u,y+.06,k*c.W*.54],.035,sDark);sBox(c,.16,.1,.2,k*c.W*.56,y+.08,u*c.L,mat);}}
+
+function sculptWedge(c,p){const W=c.W,L=c.L;
+  sBody(c,[[-.49,.04],[-.49,.11],[-.40,.54],[-.31,.67],[-.2,.66],[.12,.66],[.29,.80],[.47,.72],[.49,.22]],5,p,u=>u<-.38?1-(-.38-u)*1.6:1);
+  sCab(c,[[-.27,.62],[-.06,.95],[.07,.96],[.20,.66]],[[-.07,.94],[.07,.96],[.08,.99],[-.05,.98]],.78,.54,p,[[[-.27,.64],[-.06,.96]],[[.07,.96],[.22,.70]]]);
+  sFlare(c,3,.07,.1,sDark);
+  sSide(c,[[.04,.24],[.2,.62],[.23,.46],[.19,.2]],W*.497,sDark);
+  for(let i=0;i<6;i++)sBox(c,W*(.52-i*.02),.03,.09,0,.80-i*.008,(.22+i*.038)*L,carCarbonMat);
+  sWing(c,.44,.72,.34,W*1.02,carCarbonMat);
+  sBox(c,W*.8,.04,.3,0,.03,-.48*L,carCarbonMat);sBox(c,W*.82,.16,.12,0,.14,.49*L,sDark);
+  for(const k of [-1,1]){const X=k*W*.3;
+    for(const [a,b] of [[[-.455,.31,X],[-.42,.47,X]],[[-.42,.47,X],[-.385,.585,X+k*.13]],[[-.42,.47,X],[-.385,.585,X-k*.1]]])sBar(c,a,b,.035,carLampMat);
+    for(const [a,b] of [[[.496,.52,X*.8],[.496,.52,X*1.15]],[[.496,.52,X*1.15],[.496,.64,X*1.4]],[[.496,.52,X*1.15],[.496,.42,X*1.4]]])sBar(c,a,b,.04,carTailLampMat);
+    sBar(c,[-.49,.08,k*W*.14],[-.47,.19,k*W*.38],.05,sDark);}
+  sMirrors(c,-.17,.68,carCarbonMat);}
+
+function sculptMuscle(c,p){const W=c.W,L=c.L,zf=-.49*L-.045,zr=.49*L+.045;
+  sBody(c,[[-.49,.1],[-.49,.66],[-.47,.70],[-.05,.73],[.34,.74],[.44,.73],[.49,.86],[.49,.2]],10,p);
+  sCab(c,[[-.07,.71],[.05,1.06],[.17,1.07],[.40,.73]],[[.04,1.05],[.18,1.06],[.27,.98,.23,1.05],[.18,1.10]],.82,.62,p,[[[-.07,.72],[.05,1.07]],[[.18,1.07],[.40,.74]],[[.27,.98],[.31,.74]]]);
+  for(const k of [-1,1])sEx(c,sShape(c,[[.13,.60],[.23,.84,.15,.82],[.42,.80],[.47,.60]]),.16,p,.05).position.x=k*W*.47;
+  sEx(c,sShape(c,[[-.33,.72],[-.31,.92],[-.21,.90],[-.15,.73]]),.46,carChromeTrimMat,.03);sBox(c,.34,.1,.04,0,.85,-.318*L,sDark);
+  for(const k of [-1,1])sBar(c,[-.46,.74,k*W*.2],[-.06,.77,k*W*.2],.02,sDark);
+  sBox(c,W*.9,.24,.05,0,.45,zf,sDark);
+  for(const y of [.32,.58])sBox(c,W*.92,.035,.08,0,y,zf,carChromeTrimMat);
+  for(const x of [-.37,-.24,.24,.37]){sDisc(c,x*W,.45,zf-.03,.095,carChromeTrimMat);sDisc(c,x*W,.45,zf-.055,.068,carLampMat);}
+  sBox(c,W*.86,.2,.04,0,.55,zr,sDark);
+  for(const k of [-1,1])for(let i=0;i<3;i++)sBox(c,.15,.13,.03,k*W*(.13+i*.11),.55,zr+.03,carTailLampMat);
+  for(const z of [zf-.04,zr+.04])sBox(c,W,.1,.1,0,.18,z,carChromeTrimMat);
+  sMirrors(c,-.05,.74,carChromeTrimMat);}
+
+function sculptJdm(c,p){const W=c.W,L=c.L,zf=-.49*L-.045,zr=.49*L+.045;
+  sBody(c,[[-.49,.08],[-.49,.42],[-.40,.66,-.49,.62],[-.19,.75,-.30,.73],[.34,.76],[.46,.80],[.49,.66,.50,.78],[.49,.16]],12,p,u=>Math.abs(u)>.4?1-(Math.abs(u)-.4)*1.1:1);
+  sCab(c,[[-.20,.73],[.02,1.10,-.11,1.04],[.14,1.10,.08,1.14],[.34,.75,.26,1.03]],[[.0,1.09],[.14,1.10,.07,1.15],[.17,1.08],[.07,1.14,.11,1.12]],.84,.62,p,[[[-.20,.74],[-.04,1.04]],[[.12,1.10],[.12,.75]],[[.20,1.03],[.34,.76]]]);
+  sFlare(c,12,.04,.06,p);
+  sBox(c,W*.62,.22,.05,0,.19,zf,sDark);
+  for(let i=0;i<9;i++)sBox(c,.025,.18,.03,(i-4)*W*.064,.19,zf-.03,carChromeTrimMat);
+  for(const k of [-1,1]){sBox(c,.09,.11,c.wheelZ*1.25,k*W*.48,.05,0,carCarbonMat);
+    addCarQuad([[k*W*.18,c.baseY+.42,zf],[k*W*.43,c.baseY+.50,zf+.03],[k*W*.41,c.baseY+.57,zf+.06],[k*W*.2,c.baseY+.52,zf]],carLampMat);
+    for(const [x,r] of [[.36,.105],[.21,.075]]){sDisc(c,k*W*x,.55,zr,r+.02,sDark);sDisc(c,k*W*x,.55,zr+.02,r,carTailLampMat);}
+    sDisc(c,k*W*.25,.2,zr+.03,.07,carChromeTrimMat,.16);}
+  sWing(c,.43,.78,.42,W*.94,p);sMirrors(c,-.16,.77,p);}
+
+function sculptSedan(c,p){const W=c.W,L=c.L,zf=-.49*L-.045,zr=.49*L+.045;
+  sBody(c,[[-.49,.1],[-.49,.63],[-.44,.71,-.49,.70],[-.20,.78],[.31,.82],[.47,.80],[.49,.70],[.49,.18]],14,p,u=>u<-.42?1-(-.42-u)*.8:1);
+  sCab(c,[[-.21,.76],[-.07,1.17],[.17,1.18],[.33,.80]],[[-.08,1.15],[.18,1.16],[.17,1.21,.21,1.20],[-.05,1.20]],.86,.66,p,[[[-.21,.77],[-.07,1.17]],[[.04,.79],[.04,1.18]],[[.17,1.18],[.33,.81]],[[.22,1.07],[.22,.80]]]);
+  for(const k of [-1,1]){const x=k*W*.495;
+    for(const u of [-.19,.04,.23])sBar(c,[u,.12,x],[u,.74,x],.012,sDark);
+    for(const u of [-.01,.19])sBox(c,.03,.035,.18,x,.66,u*L,carChromeTrimMat);
+    sBar(c,[-.19,.79,k*W*.44],[.31,.83,k*W*.44],.022,carChromeTrimMat);
+    sBox(c,.2,.33,.05,k*.13,.42,zf,carChromeTrimMat);sBox(c,.16,.29,.05,k*.13,.42,zf-.02,sDark);
+    for(let i=-1;i<2;i++)sBox(c,.014,.28,.02,k*.13+i*.045,.42,zf-.05,carChromeTrimMat);
+    sBox(c,W*.22,.13,.03,k*W*.32,.52,zf,sDark);
+    for(const y of [.55,.49])sBox(c,W*.19,.022,.03,k*W*.32,y,zf-.02,carLampMat);
+    sBox(c,W*.33,.05,.03,k*W*.27,.64,zr,carTailLampMat);sBox(c,.05,.14,.03,k*W*.43,.59,zr,carTailLampMat);
+    for(const x2 of [.24,.35])sDisc(c,k*W*x2,.2,zr,.065,carChromeTrimMat,.12);}
+  sBox(c,W*.5,.14,.05,0,.19,zf,sDark);sBox(c,W*.8,.035,.14,0,.85,.47*L,sDark);sMirrors(c,-.18,.8,p);}
+
+function sculptBoxer(c,p){const W=c.W,L=c.L,zf=-.48*L-.045,zr=.47*L+.045;
+  sBody(c,[[-.48,.08],[-.48,.74],[-.45,.78],[-.21,.80],[-.20,.87],[.47,.87],[.47,.1]],4,p);
+  sCab(c,[[-.20,.85],[-.175,1.42],[.455,1.42],[.465,.85]],[[-.185,1.40],[.46,1.40],[.455,1.49],[-.17,1.49]],.94,.88,p,[[[-.20,.86],[-.175,1.42]],[[.03,.86],[.03,1.42]],[[.23,.86],[.23,1.42]],[[.465,.86],[.455,1.42]]]);
+  sFlare(c,3,.11,.18,sDark);
+  for(const k of [-1,1]){const x=k*W*.4;
+    sBar(c,[-.17,1.57,x],[.43,1.57,x],.05,sDark);for(const u of [-.15,.13,.41])sBar(c,[u,1.48,x],[u,1.57,x],.04,sDark);
+    sBox(c,.2,.06,c.wheelZ*1.2,k*W*.52,-.02,0,sDark);
+    sDisc(c,k*W*.34,.55,zf,.14,carChromeTrimMat);sDisc(c,k*W*.34,.55,zf-.03,.11,carLampMat);
+    sBox(c,.1,.08,.14,k*W*.36,.83,-.45*L,carTailLampMat);
+    for(const y of [.5,.63])sBox(c,.09,.1,.04,k*W*.42,y,zr,carTailLampMat);
+    sBar(c,[-.53,.0,k*W*.22],[-.53,.62,k*W*.22],.08,sDark);
+    sDisc(c,k*W*.13,.27,-.535*L,.09,sDark,.1);sDisc(c,k*W*.13,.27,-.535*L-.06,.07,carLampMat);}
+  for(const y of [.14,.4,.62])sBar(c,[-.53,y,-W*.36],[-.53,y,W*.36],.07,sDark);
+  for(let i=0;i<4;i++)sBox(c,W*.36,.03,.04,0,.42+i*.08,zf,carChromeTrimMat);
+  for(let i=0;i<5;i++)sBar(c,[-.17+i*.15,1.59,-W*.4],[-.17+i*.15,1.59,W*.4],.03,sDark);
+  const t=carMesh(new T.TorusGeometry(.33,.13,12,28),carRubberMat);t.position.set(0,c.baseY+.66,zr+.16);sDisc(c,0,.66,zr+.18,.21,p,.16);
+  sMirrors(c,-.19,.95,sDark);}
+
+const SCULPT_CARS={
+  lrev:{build:sculptWedge,baseY:.19,wheelR:.34,wheelW:.37,wheelbase:.31,finish:{metalness:.85,roughness:.17,clearcoat:1},ring:{r:.74,n:5,mat:carChromeDarkMat},rearW:1.12,hoodY:.66,hoodRun:.17,lightY:.4,lightX:.3},
+  charger:{build:sculptMuscle,baseY:.27,wheelR:.37,wheelW:.32,wheelbase:.30,finish:{metalness:.4,roughness:.5,clearcoat:.35},ring:{r:.6,n:5,mat:carChromeTrimMat},rearW:1.3,hoodY:.72,lightY:.45,lightX:.3,wing:.78},
+  gtr:{build:sculptJdm,baseY:.25,wheelR:.35,wheelW:.30,wheelbase:.295,finish:{metalness:.9,roughness:.28,clearcoat:1},ring:{r:.68,n:12,mat:sBronze},hoodY:.72,lightY:.48,lightX:.3},
+  m5cs:{build:sculptSedan,baseY:.27,wheelR:.38,wheelW:.29,wheelbase:.325,finish:{metalness:.7,roughness:.09,clearcoat:1},ring:{r:.72,n:10,mat:carChromeTrimMat},hoodY:.74,lightY:.52,lightX:.32,wing:.84},
+  g63:{build:sculptBoxer,baseY:.56,wheelR:.47,wheelW:.38,wheelbase:.32,finish:{metalness:.2,roughness:.72,clearcoat:0},ring:{r:.46,n:6,mat:carChromeDarkMat},tread:true,hoodY:.8,lightY:.55,lightX:.34}
+};
+function sculptWheel(wheel,v,side,z,R,w){
+  if(z>0&&v.rearW)wheel.scale.x=v.rearW;
+  const add=(g,m,x,y,zz,a=0)=>{const o=new T.Mesh(g,m);o.position.set(x,y,zz);o.rotation.x=a;wheel.add(o);return o;};
+  if(save.rimStyle===0){const r=R*v.ring.r,x=side*w*.54;
+    add(new T.TorusGeometry(r,R*.045,8,32),v.ring.mat,x,0,0).rotation.y=Math.PI/2;
+    for(let i=0;i<v.ring.n;i++){const a=i*Math.PI*2/v.ring.n;add(new T.BoxGeometry(.03,r,R*(v.ring.n>8?.05:.14)),v.ring.mat,x,Math.cos(a)*r/2,Math.sin(a)*r/2,a);}}
+  if(v.tread)for(let i=0;i<18;i++){const a=i*Math.PI/9;add(new T.BoxGeometry(w*1.04,.06,.09),carTreadMat,0,Math.cos(a)*R*.98,Math.sin(a)*R*.98,a);}
+}
+
 function buildPlayerCar() {
   // Dispose only model geometry. Keep the persistent cockpit group and game systems.
   if (carChassis) {
@@ -2403,7 +2548,7 @@ function buildPlayerCar() {
 
   const c = curCar();
   const W = c.wid, L = c.len;
-  const visual = CAR_VISUAL_PROFILES[c.id] || {};
+  const visual = SCULPT_CARS[c.id] || CAR_VISUAL_PROFILES[c.id] || {};
   const isOffroad = ['jeep', 'truck', 'suv', 'pickup'].includes(c.body);
   const isSedan = ['rolls', 'sedan'].includes(c.body);
   const baseY = visual.baseY ?? (isOffroad ? 0.56 : isSedan ? 0.31 : 0.28);
@@ -2434,7 +2579,12 @@ function buildPlayerCar() {
 
   // The free/default Apex Hatch is restored to its original pre-collection design.
   // The five distinct modern builders remain in use for every other garage car.
-  if (c.id === 'apex') {
+  if (visual.build) {
+    ctx.visualCfg = visual;
+    const p = sPaint(ctx, visual);
+    visual.build(ctx, save.finish === 'twotone' ? paintMat : p);
+    if (save.spoiler === 2 && visual.wing) sWing(ctx, .43, visual.wing, .32, W * .9, carCarbonMat);
+  } else if (c.id === 'apex') {
     buildOriginalApexHatch(ctx);
   } else if (c.id === 'cyber') {
     buildCybertruck(ctx);
@@ -2462,6 +2612,7 @@ function buildPlayerCar() {
         ? buildOriginalApexWheelMesh(wheelR, wheelW, save.rimStyle, side)
         : buildWheelMesh(wheelR, wheelW, rimStyle, side);
       pivot.add(wheel);
+      if (visual.build) sculptWheel(wheel, visual, side, z, wheelR, wheelW);
       wheels.push(wheel);
     }
   }
@@ -2579,8 +2730,13 @@ const metroGrp = new T.Group(); addM(metroGrp, 280, scene);
 const coastGrp = new T.Group(); scene.add(coastGrp);
 const alpineGrp = new T.Group(); scene.add(alpineGrp); // intentionally retained
 const desertGrp = new T.Group(); scene.add(desertGrp);
+// Long roadside landforms are world-anchored and do not scroll with traffic props.
+// Separate groups let the non-Neon routes enable their own terrain without touching Tokyo.
+const metroStaticTerrain = new T.Group(); scene.add(metroStaticTerrain);
+const coastStaticTerrain = new T.Group(); scene.add(coastStaticTerrain);
+const alpineStaticTerrain = new T.Group(); scene.add(alpineStaticTerrain);
 
-// Metro / Tokyo skyline + neon signs + gantries
+// Neon Tokyo skyline and illuminated building windows
 const winTex = tex(64, 128, (g) => {
   g.fillStyle = '#0b0f24'; g.fillRect(0, 0, 64, 128);
   for (let x=4;x<60;x+=10) for (let y=4;y<124;y+=9) if (rnd()<0.3) { g.fillStyle=rnd()<0.55?'#ffd28a':'#38bdf8'; g.fillRect(x,y,6,4); }
@@ -2591,100 +2747,19 @@ for (let i = 0; i < 24; i++) {
   const o = new T.Mesh(new T.BoxGeometry(6.5, h, 11.5), winMat);
   o.position.set(i%2 ? 13 : -13, h/2, -(i>>1)*16); addM(o, 192, cityGrp);
 }
-for (let i = 0; i < 14; i++) {
-  const s = i%2 ? 1 : -1;
-  addM(box(0.1, 3.6, 0.1, basic(s>0 ? 0x00eaff : 0xff2bd6), s*8.2, 1.8, -(i>>1)*28), 196, cityGrp);
-}
-for (let i = 0; i < 3; i++) {
-  const g = new T.Group(); g.position.set(0, 0, -45 - i*65);
-  box(0.3, 6.2, 0.3, darkMat, -8.2, 3.1, 0, g); box(0.3, 6.2, 0.3, darkMat, 8.2, 3.1, 0, g);
-  box(16.8, 0.35, 0.4, darkMat, 0, 6.2, 0, g);
-  box(14.0, 0.14, 0.16, basic(i%2 ? 0xff2bd6 : 0x00eaff), 0, 6.02, 0.22, g);
-  addM(g, 195, cityGrp);
-}
 
-// Neon Tokyo street-life pass: the original skyline/road remains, with footpaths,
-// illuminated storefronts, planted pockets, benches and lightweight walking NPCs.
+// Neon Tokyo cleanup: clean footpaths and curb edges beside the original road.
 const neonFootMat = new T.MeshPhysicalMaterial({ color:0x33394a, roughness:.72, metalness:.16, clearcoat:.18 });
 const neonCurbMat = new T.MeshStandardMaterial({ color:0x667080, roughness:.62, metalness:.38 });
-const neonPlanterMat = new T.MeshStandardMaterial({ color:0x28343d, roughness:.82, metalness:.12 });
-const neonLeafMats = [new T.MeshStandardMaterial({color:0x1b754d,roughness:.86,emissive:0x0a2414,emissiveIntensity:.14}),new T.MeshStandardMaterial({color:0x2d9460,roughness:.84,emissive:0x0b2a18,emissiveIntensity:.13}),new T.MeshStandardMaterial({color:0x427b48,roughness:.9,emissive:0x102915,emissiveIntensity:.12})];
-// Instanced conifers create a green street edge after the storefronts were removed.
-const neonConifers = new T.Group(), neonTreeCount = 28, neonDummy = new T.Object3D();
-const neonTrunkInst = new T.InstancedMesh(new T.CylinderGeometry(.11,.17,1.85,6),std(0x5b4635,0,.96),neonTreeCount);
-const neonLeafInstA = new T.InstancedMesh(new T.ConeGeometry(.92,2.1,7),new T.MeshStandardMaterial({color:0x15533e,roughness:.9,side:T.DoubleSide}),neonTreeCount);
-const neonLeafInstB = new T.InstancedMesh(new T.ConeGeometry(.69,1.8,7),new T.MeshStandardMaterial({color:0x287c58,roughness:.88,side:T.DoubleSide}),neonTreeCount);
-const neonLeafInstC = new T.InstancedMesh(new T.ConeGeometry(.44,1.35,7),new T.MeshStandardMaterial({color:0x4b9a66,roughness:.86,side:T.DoubleSide}),neonTreeCount);
-for(let i=0;i<neonTreeCount;i++){
-  const side=i%2?1:-1, k=.72+rnd()*.58, xx=side*(11.45+rnd()*1.35), zz=-rnd()*270;
-  neonDummy.position.set(xx,.92*k,zz);neonDummy.rotation.set(0,rnd()*Math.PI,0);neonDummy.scale.setScalar(k);neonDummy.updateMatrix();neonTrunkInst.setMatrixAt(i,neonDummy.matrix);
-  neonDummy.position.set(xx,1.95*k,zz);neonDummy.scale.set(k,k,k);neonDummy.updateMatrix();neonLeafInstA.setMatrixAt(i,neonDummy.matrix);
-  neonDummy.position.set(xx,2.78*k,zz);neonDummy.scale.set(k*.82,k*.82,k*.82);neonDummy.updateMatrix();neonLeafInstB.setMatrixAt(i,neonDummy.matrix);
-  neonDummy.position.set(xx,3.48*k,zz);neonDummy.scale.set(k*.68,k*.68,k*.68);neonDummy.updateMatrix();neonLeafInstC.setMatrixAt(i,neonDummy.matrix);
-}
-[neonTrunkInst,neonLeafInstA,neonLeafInstB,neonLeafInstC].forEach(m=>{m.castShadow=true;m.receiveShadow=true;m.instanceMatrix.needsUpdate=true;neonConifers.add(m);});
-addM(neonConifers,280,cityGrp);
 for(const side of [-1,1]) {
-  const foot = new T.Mesh(new T.PlaneGeometry(2.0,280), neonFootMat); foot.rotation.x=-Math.PI/2; foot.position.set(side*8.95,-.025,-130); cityGrp.add(foot);
-  const curb = new T.Mesh(new T.BoxGeometry(.16,.20,280), neonCurbMat); curb.position.set(side*7.92,.06,-130); cityGrp.add(curb);
-  const outerCurb = new T.Mesh(new T.BoxGeometry(.16,.16,280), neonCurbMat); outerCurb.position.set(side*10.0,.045,-130); cityGrp.add(outerCurb);
+  const foot = new T.Mesh(new T.PlaneGeometry(2.0,280), neonFootMat);
+  foot.rotation.x=-Math.PI/2; foot.position.set(side*8.95,-.025,-130); cityGrp.add(foot);
+  const curb = new T.Mesh(new T.BoxGeometry(.16,.20,280), neonCurbMat);
+  curb.position.set(side*7.92,.06,-130); cityGrp.add(curb);
+  const outerCurb = new T.Mesh(new T.BoxGeometry(.16,.16,280), neonCurbMat);
+  outerCurb.position.set(side*10.0,.045,-130); cityGrp.add(outerCurb);
 }
-// Green pockets and benches break up the concrete footpath blocks.
-for(let i=0;i<8;i++) {
-  const side=i%2?1:-1,z=-23-i*29,g=new T.Group();
-  g.position.set(side*10.68,0,z);cityGrp.add(g);
-  const planter=new T.Mesh(new T.BoxGeometry(1.08,.55,4.8),neonPlanterMat);planter.position.y=.25;g.add(planter);
-  for(let j=0;j<7;j++) {
-    const shrub=new T.Mesh(new T.IcosahedronGeometry(.35+rnd()*.14,1),neonLeafMats[j%3]);
-    shrub.position.set((rnd()-.5)*.68,.64+rnd()*.12,-1.8+j*.58);shrub.scale.y=.7+rnd()*.45;shrub.castShadow=true;g.add(shrub);
-  }
-  if(i%2===0) {
-    const bench=new T.Group();bench.position.set(-side*1.15,.0,0);g.add(bench);
-    box(1.05,.12,.34,std(0x6c5543,.28,.7),0,.52,0,bench);
-    box(1.05,.46,.10,std(0x4f4035,.2,.78),0,.78,.16,bench);
-    for(const xLeg of [-.40,.40]) box(.08,.48,.08,neonCurbMat,xLeg,.25,0,bench);
-  }
-  const treeTrunk=new T.Mesh(new T.CylinderGeometry(.12,.18,2.1,7),std(0x5d4737,0,.95));treeTrunk.position.set(0,1.42,0);g.add(treeTrunk);
-  const crown=new T.Mesh(new T.SphereGeometry(1.1,9,7),neonLeafMats[(i+1)%3]);crown.scale.set(.86,1.0,.82);crown.position.set(0,2.75,0);crown.castShadow=true;g.add(crown);
-}
-// Low-poly pedestrians animate their limbs and stroll along the marked paths.
-const neonWalkers=[];
-function makeNeonWalker(side,z,colorA,colorB,talk=false) {
-  const root=new T.Group();root.position.set(side*(8.35+rnd()*.8),0,z);root.rotation.y=Math.PI/2;addM(root,280,cityGrp);
-  const skin=new T.MeshStandardMaterial({color:0xc88d68,roughness:.9}), shirt=new T.MeshStandardMaterial({color:colorA,roughness:.78}), pants=new T.MeshStandardMaterial({color:colorB,roughness:.82}), shoe=new T.MeshStandardMaterial({color:0x111722,roughness:.8});
-  const torso=new T.Mesh(new T.BoxGeometry(.38,.60,.24),shirt);torso.position.y=1.02;root.add(torso);
-  const head=new T.Mesh(new T.SphereGeometry(.17,10,8),skin);head.position.set(0,1.48,0);root.add(head);
-  const hair=new T.Mesh(new T.SphereGeometry(.18,8,6),new T.MeshStandardMaterial({color:0x20202a,roughness:1}));hair.scale.set(1,.52,1);hair.position.set(0,1.57,0);root.add(hair);
-  const legL=new T.Group(),legR=new T.Group();legL.position.set(-.12,.76,0);legR.position.set(.12,.76,0);root.add(legL,legR);
-  for(const [leg,foot] of [[legL,-.03],[legR,.03]]) {const l=new T.Mesh(new T.BoxGeometry(.14,.50,.15),pants);l.position.y=-.23;leg.add(l);const f=new T.Mesh(new T.BoxGeometry(.16,.09,.26),shoe);f.position.set(0,-.48,-.045);leg.add(f);}
-  const armL=new T.Group(),armR=new T.Group();armL.position.set(-.25,1.27,0);armR.position.set(.25,1.27,0);root.add(armL,armR);
-  for(const arm of [armL,armR]) {const a=new T.Mesh(new T.BoxGeometry(.13,.48,.14),shirt);a.position.y=-.22;arm.add(a);const hand=new T.Mesh(new T.SphereGeometry(.075,8,6),skin);hand.position.y=-.47;arm.add(hand);}
-  let bubble=null;
-  if(talk) {
-    const bc=document.createElement('canvas');bc.width=128;bc.height=80;const bg=bc.getContext('2d');bg.fillStyle='rgba(240,248,255,.92)';bg.beginPath();bg.roundRect(8,8,112,58,15);bg.fill();bg.fillStyle='#142235';bg.font='900 34px system-ui';bg.textAlign='center';bg.fillText('···',64,50);
-    const texB=new T.CanvasTexture(bc);bubble=new T.Sprite(new T.SpriteMaterial({map:texB,transparent:true,depthWrite:false}));bubble.scale.set(.8,.5,1);bubble.position.set(0,2.04,0);root.add(bubble);
-  }
-  // Pedestrians are streamed with the street, but their own gait moves across the footpath.
-  const laneA=side*8.12,laneB=side*9.58;
-  const w={root,legL,legR,armL,armR,phase:rnd()*Math.PI*2,side,dirX:(rnd()>.5?1:-1),speed:.24+rnd()*.25,minX:Math.min(laneA,laneB),maxX:Math.max(laneA,laneB),talk,bubble};
-  root.rotation.y=w.dirX>0?Math.PI/2:-Math.PI/2;neonWalkers.push(w);return w;
-}
-const walkerColors=[0x18a6b6,0xd76b42,0x7464bd,0x3f9a67,0xa05d8a,0xb58b3d,0x4777b0];
-for(let i=0;i<12;i++) makeNeonWalker(i%2?1:-1,-18-i*19,walkerColors[i%walkerColors.length],i%3===0?0x243044:0x3b4656,i%3===0);
-function updateNeonWalkers(dt) {
-  for(const w of neonWalkers) {
-    w.phase += dt*(w.talk?3.0:4.2);
-    const nx=w.root.position.x+w.dirX*w.speed*dt;
-    if(nx>w.maxX||nx<w.minX){w.dirX*=-1;w.root.rotation.y=w.dirX>0?Math.PI/2:-Math.PI/2;}
-    w.root.position.x=clamp(nx,w.minX,w.maxX);
-    const swing=Math.sin(w.phase)*.34;
-    w.legL.rotation.x=swing;w.legR.rotation.x=-swing;
-    w.armL.rotation.x=-swing*.62;w.armR.rotation.x=swing*.62;
-    if(w.talk){w.armR.rotation.z=.12+Math.sin(w.phase*1.35)*.14;w.armL.rotation.z=-.08+Math.cos(w.phase*1.1)*.10;}else{w.armL.rotation.z=0;w.armR.rotation.z=0;}
-    w.root.position.y=.025+Math.abs(Math.sin(w.phase*2))*.018;
-    if(w.bubble) w.bubble.visible=(Math.sin(w.phase*.38)>-.35);
-  }
-}
+// Roadside decorative props are intentionally omitted.
 
 // Rebuilt Metro Highway — modern elevated expressway, procedural concrete and instanced conifer greenbelts.
 const metroConcrete = new T.MeshStandardMaterial({ map:metroPBR.map, roughnessMap:metroPBR.roughnessMap, bumpMap:metroPBR.heightMap, bumpScale:.055, aoMap:metroPBR.aoMap, aoMapIntensity:1.05, roughness:.86, metalness:.08 });
@@ -2726,7 +2801,8 @@ for(let i=0;i<forestN;i++) {
 [trunkInst,leafInst1,leafInst2,leafInst3].forEach(m=>{m.castShadow=true;m.receiveShadow=true;m.instanceMatrix.needsUpdate=true;forestGroup.add(m);});
 metroGrp.add(forestGroup);
 for(const side of [-1,1]) {
-  const embankment=makeTerrainMesh(34,276,24,76,.95,side*3,metroConcrete);embankment.position.set(side*25,-.05,-124);metroGrp.add(embankment);
+  const embankment=makeTerrainMesh(36,1120,24,160,1.15,side*3,metroConcrete);
+  embankment.position.set(side*26,-.05,-550); embankment.userData.fixedWorld=true; metroStaticTerrain.add(embankment);
 }
 // A second repeated scenery strip keeps the full loop populated while the parent scrolls.
 const metroLayer2=new T.Group();
@@ -2745,8 +2821,8 @@ const waterMat = new T.ShaderMaterial({
     vec3 deep=mix(waterTint,vec3(.34,.49,.54),depth*.24);vec3 col=mix(deep,refl,fres);col+=vec3(.035,.055,.06)*sin(vWorld.z*.32+time*1.4);gl_FragColor=vec4(col,1.);}`,
   side:T.FrontSide, depthWrite:true
 });
-const ocean = new T.Mesh(new T.PlaneGeometry(180, 320), waterMat);
-ocean.rotation.x = -Math.PI/2; ocean.position.set(96, -0.4, -110); ocean.receiveShadow=true; coastGrp.add(ocean);
+const ocean = new T.Mesh(new T.PlaneGeometry(180, 1120), waterMat);
+ocean.rotation.x = -Math.PI/2; ocean.position.set(96, -0.4, -550); ocean.receiveShadow=true; coastGrp.add(ocean);
 const palmBark=std(0x79513a,0,.92), palmLeaf=new T.MeshPhysicalMaterial({color:0x2f7048,roughness:.78,side:T.DoubleSide,emissive:0x142b10,emissiveIntensity:.18});
 for (let i = 0; i < 22; i++) {
   const s=i%2?1:-1, g=new T.Group(), h=5.2+rnd()*2.8;
@@ -2761,8 +2837,8 @@ for (let i = 0; i < 22; i++) {
   addM(g,216,coastGrp);
 }
 const coastCliffMat=new T.MeshStandardMaterial({map:coastPBR.map,roughnessMap:coastPBR.roughnessMap,bumpMap:coastPBR.heightMap,bumpScale:.12,aoMap:coastPBR.aoMap,aoMapIntensity:1.18,roughness:.94,metalness:.02});
-const coastCliffL=makeTerrainMesh(34,282,30,80,4.2,11,coastCliffMat);coastCliffL.position.set(-24,-1.2,-125);addM(coastCliffL,282,coastGrp);
-const coastCliffR=makeTerrainMesh(23,282,26,80,3.4,19,coastCliffMat);coastCliffR.position.set(18,-1.1,-125);addM(coastCliffR,282,coastGrp);
+const coastCliffL=makeTerrainMesh(30,1120,28,160,4.2,11,coastCliffMat);coastCliffL.position.set(-24,-1.2,-550);coastCliffL.userData.fixedWorld=true;coastStaticTerrain.add(coastCliffL);
+const coastCliffR=makeTerrainMesh(24,1120,26,160,3.4,19,coastCliffMat);coastCliffR.position.set(22,-1.1,-550);coastCliffR.userData.fixedWorld=true;coastStaticTerrain.add(coastCliffR);
 for(let i=0;i<18;i++){
   const side=i%2?1:-1, rock=new T.Mesh(new T.DodecahedronGeometry(1.7+rnd()*2,1),coastCliffMat);
   rock.scale.set(1.6+rnd(),.65+rnd()*.45,1.2+rnd());rock.position.set(side*(11.8+rnd()*7),.25+rnd()*.5,-i*15-8);rock.castShadow=true;rock.receiveShadow=true;addM(rock,270,coastGrp);
@@ -2786,15 +2862,12 @@ const alpineSteel = new T.MeshStandardMaterial({color:0x596b7b,metalness:.68,rou
 
 // Long mountain shoulders are separate from the roadside snowbanks, leaving the asphalt clear.
 for(const side of [-1,1]) {
-  const shoulder = makeTerrainMesh(5.2,286,20,84,.52,side*17,alpineSnowMat);
-  shoulder.position.set(side*11.15,-.22,-126);
-  addM(shoulder,286,alpineGrp);
-  const ridge = makeTerrainMesh(34,292,30,88,5.7,side*29,alpineRockMat);
-  ridge.position.set(side*27.5,-1.65,-128);
-  addM(ridge,292,alpineGrp);
-  const snowRidge = makeTerrainMesh(31,288,28,84,2.2,side*43,alpineSnowMat);
-  snowRidge.position.set(side*29.5,1.25,-128);
-  addM(snowRidge,288,alpineGrp);
+  const shoulder = makeTerrainMesh(5.2,1120,20,160,.52,side*17,alpineSnowMat);
+  shoulder.position.set(side*11.15,-.22,-550); shoulder.userData.fixedWorld=true; alpineStaticTerrain.add(shoulder);
+  const ridge = makeTerrainMesh(34,1120,30,160,5.7,side*29,alpineRockMat);
+  ridge.position.set(side*27.5,-1.65,-550); ridge.userData.fixedWorld=true; alpineStaticTerrain.add(ridge);
+  const snowRidge = makeTerrainMesh(31,1120,28,160,2.2,side*43,alpineSnowMat);
+  snowRidge.position.set(side*29.5,1.25,-550); snowRidge.userData.fixedWorld=true; alpineStaticTerrain.add(snowRidge);
 
   // Guardrail and posts sit outside the road edge, with a continuous reflective top rail.
   const railGroup = new T.Group();
@@ -2863,10 +2936,10 @@ const desertDarkMat=std(0x633d2b,0,.98), desertSandMat=std(0xc18a52,0,.94);
 for(const side of [-1,1]){
   // These continuous canyon surfaces are fixed to the world, not in the scrolling-prop list.
   // Their nearest edges now sit safely outside the road shoulder.
-  const wall=makeTerrainMesh(34,286,30,88,6.8,side*31,desertRockMat);
-  wall.position.set(side*42,-.8,-126);wall.userData.fixedWorld=true;desertGrp.add(wall);
-  const shelf=makeTerrainMesh(20,280,22,72,2.6,side*49,desertSandMat);
-  shelf.position.set(side*25.5,-.55,-125);shelf.userData.fixedWorld=true;desertGrp.add(shelf);
+  const wall=makeTerrainMesh(34,1120,30,160,6.8,side*31,desertRockMat);
+  wall.position.set(side*42,-.8,-550);wall.userData.fixedWorld=true;desertGrp.add(wall);
+  const shelf=makeTerrainMesh(20,1120,22,160,2.6,side*49,desertSandMat);
+  shelf.position.set(side*25.5,-.55,-550);shelf.userData.fixedWorld=true;desertGrp.add(shelf);
 }
 for(let i=0;i<18;i++){
   const side=i%2?1:-1, g=new T.Group(), x=side*(34+rnd()*9), z=-(i>>1)*30-rnd()*13;
@@ -3042,6 +3115,92 @@ const traffic = TDEFS.map((def, i) => {
   scene.add(root);
   return { root, body, sL, sR, isTruck:false, hitW:1.88, hitL:4.1, lane:i%4, targetLane:i%4, x:LANE_X[i%4], z:-50-i*34, speed:21+rnd()*8, oncoming:false, done:false, sigDir:0, sigT:0, changing:false, cd:6+rnd()*14, hitCd:0, pitch:0, pv:0, roll:0, rv:0 };
 });
+traffic.forEach(v => { v.prevX=v.x; v.prevZ=v.z; });
+
+// Ramp carrier traffic event. A lowboy truck carries a broad, ridged loading ramp.
+// The player can line up behind it, drive up the ramp and launch into a short cinematic jump.
+const rampCarrier = (() => {
+  const root = new T.Group();
+  const chassisMat = new T.MeshPhysicalMaterial({ color:0x263747, metalness:.72, roughness:.34, clearcoat:.38 });
+  const cabMat = new T.MeshPhysicalMaterial({ color:0x8f3828, metalness:.48, roughness:.3, clearcoat:.72 });
+  const deckMat = new T.MeshStandardMaterial({ color:0x202b35, metalness:.78, roughness:.42 });
+  const steelMat = new T.MeshStandardMaterial({ color:0x7e8991, metalness:.88, roughness:.27 });
+  const hazardYellow = new T.MeshStandardMaterial({ color:0xf2b52c, metalness:.35, roughness:.48 });
+  const rubberMat = new T.MeshStandardMaterial({ color:0x0a0d12, roughness:.96 });
+  const hubMat = new T.MeshStandardMaterial({ color:0xb7c0c8, metalness:.92, roughness:.22 });
+  const lampMat = new T.MeshStandardMaterial({ color:0xffd6a0, emissive:0xff9a3c, emissiveIntensity:1.15 });
+  const redLampMat = new T.MeshStandardMaterial({ color:0xf02d43, emissive:0x9d0718, emissiveIntensity:.9 });
+  // Tractor cab; front faces the negative-Z direction.
+  box(2.55,.46,3.0,chassisMat,0,.82,-3.95,root);
+  box(2.48,1.66,2.48,cabMat,0,1.72,-4.05,root);
+  box(2.12,.92,.075,carWindowMat,0,2.0,-5.31,root);
+  box(.16,.78,.08,steelMat,-1.02,1.95,-5.36,root);
+  box(.16,.78,.08,steelMat,1.02,1.95,-5.36,root);
+  box(2.36,.16,.14,steelMat,0,.98,-5.34,root);
+  for(const side of [-1,1]) {
+    box(.42,.17,.09,lampMat,side*.91,1.12,-5.38,root);
+    box(.10,.28,.18,steelMat,side*1.28,1.83,-4.48,root);
+    box(.17,.08,.64,redLampMat,side*1.2,1.25,3.42,root);
+  }
+  // Chassis and wide car-hauler deck.
+  box(2.72,.34,7.35,chassisMat,0,.92,.13,root);
+  box(2.82,.16,6.65,deckMat,0,1.16,.72,root);
+  for(const side of [-1,1]) {
+    box(.11,.18,6.55,steelMat,side*1.36,1.28,.72,root);
+    box(.12,.44,.16,hazardYellow,side*1.32,1.31,-2.17,root);
+    const mudflap = box(.11,.52,.10,rubberMat,side*1.22,.67,3.45,root);
+    mudflap.rotation.x=-.08;
+  }
+  // Loading ramp hinged at the rear of the flatbed and sloping down toward the player.
+  const ramp = new T.Group(); ramp.position.set(0,.75,6.0); ramp.rotation.x=.112; root.add(ramp);
+  box(2.72,.16,6.05,deckMat,0,0,0,ramp);
+  for(const side of [-1,1]) {
+    box(.12,.24,6.02,steelMat,side*1.30,.14,0,ramp);
+    box(.07,.075,5.8,hazardYellow,side*1.20,.105,0,ramp);
+  }
+  for(let i=0;i<9;i++) {
+    const cross = box(2.46,.045,.10,i%2?steelMat:hazardYellow,0,.108,-2.65+i*.66,ramp);
+    cross.material = i%2 ? steelMat : hazardYellow;
+  }
+  // Twin hydraulic support struts and hinge brackets.
+  for(const side of [-1,1]) {
+    const strut = new T.Mesh(new T.CylinderGeometry(.055,.075,1.12,10),steelMat);
+    strut.position.set(side*.98,.26,-1.65); strut.rotation.x=-.40; ramp.add(strut);
+    box(.26,.18,.35,chassisMat,side*1.18,1.14,3.42,root);
+  }
+  // Multi-axle tractor and trailer wheels with metallic hubs.
+  const wheelSpin=[];
+  for(const side of [-1,1]) for(const wz of [-4.42,-2.55,2.15,3.15]) {
+    const tire=new T.Mesh(new T.CylinderGeometry(.43,.43,.34,20),rubberMat);
+    tire.rotation.z=Math.PI/2; tire.position.set(side*1.22,.43,wz); root.add(tire); wheelSpin.push(tire);
+    const hub=new T.Mesh(new T.CylinderGeometry(.23,.23,.355,16),hubMat);
+    hub.rotation.z=Math.PI/2; hub.position.set(side*1.22,.43,wz); root.add(hub);
+  }
+  const shadow = new T.Mesh(new T.PlaneGeometry(3.2,15.5),contactMat);
+  shadow.rotation.x=-Math.PI/2; shadow.position.y=.018; root.add(shadow);
+  root.visible=false; scene.add(root);
+  return { root, wheelSpin, active:false, triggered:false, x:0, z:-90, speed:13.5, lane:1 };
+})();
+
+function spawnRampCarrier() {
+  // Put the low-loader far enough ahead to be clearly visible for several seconds.
+  // Choose the nearest lane so the player can line up without a sudden lane change.
+  const ranked=[0,1,2,3].sort((a,b)=>Math.abs(LANE_X[a]-x)-Math.abs(LANE_X[b]-x));
+  let lane=ranked.find(l=>!traffic.some(o=>o.targetLane===l && Math.abs(o.z+150)<30));
+  if(lane===undefined) lane=ranked[0];
+  rampCarrier.lane=lane;
+  rampCarrier.x=LANE_X[lane];
+  rampCarrier.z=-138-rnd()*18;
+  // The carrier is slower than the player's car, but not so slow that it rushes
+  // past the camera as soon as it appears. This keeps the ramp in view long enough.
+  rampCarrier.speed=Math.max(18, Math.min(vf*0.86, 72));
+  rampCarrier.active=true;
+  rampCarrier.triggered=false;
+  rampCarrier.root.position.set(rampCarrier.x,0,rampCarrier.z);
+  rampCarrier.root.rotation.set(0,0,0);
+  rampCarrier.root.visible=true;
+  toast('RAMP TRUCK AHEAD — LINE UP WITH THE REAR RAMP!');
+}
 
 function pickSafeLane(zPos, ignore) {
   const cnt = [0,0,0,0];
@@ -3050,6 +3209,155 @@ function pickSafeLane(zPos, ignore) {
   if (open.length >= 2) return open[rnd()*open.length|0];
   const occ = [0,1,2,3].filter(l => cnt[l] > 0);
   return occ.length ? occ[rnd()*occ.length|0] : 0;
+}
+
+// Solid vehicle contact solver. Dimensions are full body extents; the solver
+// separates overlapping cars every physics step so they cannot tunnel through.
+function resolvePlayerTrafficContact(tc2) {
+  const car=curCar();
+  if (jumpY>.55) return false; // airborne cars pass above ground traffic rather than clipping into it.
+  const impactKmh=vf*3.6;
+  const minX=(car.wid+tc2.hitW)*.5+.025;
+  const minZ=(car.len+tc2.hitL)*.5+.06;
+  const dx=x-tc2.x, ax=Math.abs(dx);
+  const fromZ=Number.isFinite(tc2.prevZ)?tc2.prevZ:tc2.z;
+  const crossed=(fromZ < -minZ && tc2.z > minZ) || (fromZ > minZ && tc2.z < -minZ);
+  const zClosest=crossed?0:tc2.z;
+  const az=Math.abs(zClosest);
+  if (ax>=minX || az>=minZ) return false;
+
+  const penX=minX-ax, penZ=minZ-az;
+  const side=dx===0?(tc2.x>=x?-1:1):(dx<0?-1:1);
+  const approachingFromAhead=tc2.z<0 || (crossed && fromZ<0);
+  const canResolveSide=penX<penZ && Math.abs(dx)>.30;
+  if (canResolveSide) {
+    const targetX=clamp(tc2.x+side*minX,-6.35,6.35);
+    if (Math.abs(targetX-tc2.x) >= minX-.025) {
+      x=targetX; vl=side*Math.max(Math.abs(vl),2.0);
+    } else {
+      // At the road edge, move the other vehicle clear; if there is no room,
+      // resolve on the longitudinal axis instead of allowing a body overlap.
+      const trafficX=clamp(x-side*(minX+.08),-6.35,6.35);
+      if (Math.abs(trafficX-x)>=minX-.025) {
+        tc2.x=trafficX;
+        tc2.targetLane=LANE_X.reduce((best,q,k)=>Math.abs(q-trafficX)<Math.abs(LANE_X[best]-trafficX)?k:best,0);
+        tc2.lane=tc2.targetLane; tc2.changing=false; tc2.sigT=0; tc2.sigDir=0;
+      } else if (approachingFromAhead) {
+        tc2.z=-minZ-.08;
+        if (!tc2.oncoming) vf=Math.min(vf,Math.max(0,tc2.speed-.65));
+        else { vf*=.42; vl+=side*3.1; }
+      } else {
+        tc2.z=minZ+.08; tc2.speed=Math.min(tc2.speed,Math.max(0,vf-.65));
+      }
+    }
+  } else if (approachingFromAhead) {
+    tc2.z=-minZ-.08;
+    if (!tc2.oncoming) vf=Math.min(vf,Math.max(0,tc2.speed-.65));
+    else { vf*=.42; vl+=side*3.1; x=clamp(x+side*Math.min(1.15,penX+.22),-6.35,6.35); }
+  } else {
+    tc2.z=minZ+.08;
+    tc2.speed=Math.min(tc2.speed,Math.max(0,vf-.65));
+  }
+
+  // Contact feedback is rate-limited; positional separation above runs every step.
+  if (tc2.hitCd<=0) {
+    tc2.hitCd=.52;
+    if (impactKmh>=crashLimitKmh) { triggerCarBlast(impactKmh,crashLimitKmh); return true; }
+    const scrape=canResolveSide;
+    vf*=scrape?.91:.78;
+    vl+=side*(scrape?1.7:2.4);
+    hit=scrape?.42:.78; rattleT=scrape?.24:.48;
+    combo=0; comboT=0; pv+=scrape?.35:.88; rv+=side*(scrape?.55:.92); hv-=.28;
+    yaw=clamp(yaw+side*(scrape?.035:.065),-.28,.28);
+    tc2.pv-=.55; tc2.rv-=side*.75;
+    spawnSparks((x+tc2.x)*.5,.58,-1.05,18);
+    for(let d=0;d<4;d++) spawnP((x+tc2.x)*.5,.48,-1.0,(rnd()-.5)*4,1+rnd()*2.2,(rnd()-.5)*3,.42+rnd()*.2,.22,.22,.25,.20);
+    sfxBurst(scrape?720:260,scrape?.32:.48,scrape?.22:.34,'lowpass');
+  }
+  return true;
+}
+
+function resolveTrafficVehiclePairs() {
+  // Ordinary AI vehicles collide with one another, including cargo trucks.
+  for (let i=0;i<traffic.length;i++) for (let j=i+1;j<traffic.length;j++) {
+    const a=traffic[i], b=traffic[j];
+    const minX=(a.hitW+b.hitW)*.5+.04, minZ=(a.hitL+b.hitL)*.5+.08;
+    const dx=b.x-a.x, dz=b.z-a.z;
+    const px=minX-Math.abs(dx), pz=minZ-Math.abs(dz);
+    if (px<=0 || pz<=0) continue;
+    if (Math.abs(a.x-b.x)<minX && a.oncoming===b.oncoming) {
+      const front=a.z<b.z?a:b, rear=front===a?b:a;
+      rear.z=front.z+minZ+.08;
+      rear.speed=front.oncoming ? Math.max(rear.speed,front.speed+.45) : Math.min(rear.speed,front.speed-.45);
+      rear.changing=false; rear.sigT=0; rear.sigDir=0;
+    } else if (px<=pz) {
+      const side=dx===0?(i%2?-1:1):(dx<0?-1:1);
+      const move=px*.5+.06;
+      a.x=clamp(a.x-side*move,-6.25,6.25); b.x=clamp(b.x+side*move,-6.25,6.25);
+      if (Math.abs(a.x-b.x)<minX) {
+        const front=a.z<b.z?a:b, rear=front===a?b:a;
+        rear.z=front.z+minZ+.08;
+        if (front.oncoming===rear.oncoming) rear.speed=front.oncoming?Math.max(rear.speed,front.speed+.45):Math.min(rear.speed,front.speed-.45);
+      }
+      a.targetLane=LANE_X.reduce((best,v,k)=>Math.abs(v-a.x)<Math.abs(LANE_X[best]-a.x)?k:best,0);
+      b.targetLane=LANE_X.reduce((best,v,k)=>Math.abs(v-b.x)<Math.abs(LANE_X[best]-b.x)?k:best,0);
+      a.lane=a.targetLane; b.lane=b.targetLane; a.changing=b.changing=false;
+    } else {
+      const front=a.z<b.z?a:b, rear=front===a?b:a;
+      rear.z=front.z+minZ+.08;
+      if (front.oncoming===rear.oncoming) rear.speed=front.oncoming ? Math.max(rear.speed,front.speed+.45) : Math.min(rear.speed,front.speed-.45);
+      else rear.speed=Math.min(rear.speed,Math.max(0,Math.abs(front.speed)*.35));
+    }
+  }
+
+  // AI vehicles must also respect the long low-loader footprint.
+  if (rampCarrier.active) {
+    const rampBox={x:rampCarrier.x,z:rampCarrier.z+3.35,hitW:2.82,hitL:17.4};
+    for (const v of traffic) {
+      const minX=(v.hitW+rampBox.hitW)*.5+.05, minZ=(v.hitL+rampBox.hitL)*.5+.12;
+      if (Math.abs(v.x-rampBox.x)<minX && Math.abs(v.z-rampBox.z)<minZ) {
+        const side=v.x<rampBox.x?-1:1;
+        v.x=clamp(rampBox.x+side*(minX+.08),-6.25,6.25);
+        if (Math.abs(v.x-rampBox.x)<minX) v.z=rampBox.z+(v.z>=rampBox.z?minZ+.1:-minZ-.1);
+        v.targetLane=LANE_X.reduce((best,q,k)=>Math.abs(q-v.x)<Math.abs(LANE_X[best]-v.x)?k:best,0);
+        v.lane=v.targetLane; v.changing=false; v.sigT=0; v.sigDir=0;
+      }
+    }
+  }
+  for (const v of traffic) {
+    v.root.position.set(v.x,0,v.z);
+    v.body.rotation.set(v.pitch,0,v.roll);
+  }
+}
+
+function resolvePlayerRampTruckContact() {
+  if (!rampCarrier.active || jumpY>.12 || rampCarrier.triggered) return;
+  const car=curCar();
+  // The inclined loading deck stays driveable; collision bounds cover the tractor
+  // and trailer body only, not the rear ramp surface.
+  const truckCenterZ=rampCarrier.z-.82;
+  const minX=(car.wid+2.72)*.5+.05;
+  const minZ=(car.len+8.9)*.5+.08;
+  const dx=x-rampCarrier.x, dz=truckCenterZ;
+  if (Math.abs(dx)>=minX || Math.abs(dz)>=minZ) return;
+  const side=dx===0?-1:(dx<0?-1:1);
+  const penetrationX=minX-Math.abs(dx), penetrationZ=minZ-Math.abs(dz);
+  if (penetrationX<penetrationZ && Math.abs(dx)>.3 && Math.abs(clamp(rampCarrier.x+side*minX,-6.35,6.35)-rampCarrier.x)>=minX-.025) {
+    x=clamp(rampCarrier.x+side*minX,-6.35,6.35);
+    vl=side*Math.max(2.2,Math.abs(vl));
+  } else if (rampCarrier.z<0) {
+    rampCarrier.z=-minZ+.82-.08;
+    vf=Math.min(vf,Math.max(0,rampCarrier.speed-.8));
+  } else {
+    rampCarrier.z=minZ+.82+.08;
+    rampCarrier.speed=Math.min(rampCarrier.speed,Math.max(0,vf-.8));
+  }
+  rampCarrier.root.position.z=rampCarrier.z;
+  if (rampCarrier.hitCd===undefined || rampCarrier.hitCd<=0) {
+    rampCarrier.hitCd=.6; hit=.55; rattleT=.35; vf*=.86;
+    sfxBurst(360,.32,.28,'lowpass');
+    spawnSparks(x,.5,-.8,12);
+  }
 }
 
 // ---- Post-Processing (Bloom + Radial Blur + Nitro Emissive Surge) ----
@@ -3165,6 +3473,9 @@ function applyEnv() {
   coastGrp.visible = (b.id === 'coast');
   alpineGrp.visible = (b.id === 'alpine');
   desertGrp.visible = (b.id === 'desert');
+  metroStaticTerrain.visible = (b.id === 'metro');
+  coastStaticTerrain.visible = (b.id === 'coast');
+  alpineStaticTerrain.visible = (b.id === 'alpine');
   skyDome.visible = rebuilt || alpineRemaster || editCinematicActive; sunDisc.visible = (rebuilt || alpineRemaster || editCinematicActive) && w.id!=='midnight';
   goldenRays.visible = (rebuilt || alpineRemaster || editCinematicActive) && (w.id==='sunset'||w.id==='morning'||editCinematicActive);
   envDust.visible = (rebuilt || alpineRemaster || editCinematicActive) && save.quality!=='low';
@@ -3344,6 +3655,9 @@ $('btnMusic').onclick = (e) => {
 
 // ---- Procedural Web Audio (Unique Engine Profiles per Car) ----
 let ac, o1, o2, engLP, engG, turboO, turboG, windG, scrG, nBuf;
+let exhaustOsc, exhaustFilter, exhaustGain, inductionSource, inductionFilter, inductionGain, evOsc, evFilter, evGain;
+let firePulseOsc, firePulseFilter, firePulseGain, engineSubOsc, engineSubFilter, engineSubGain;
+let exhaustNoiseSource, exhaustNoiseFilter, exhaustNoiseGain, exhaustDelay, exhaustDelayFilter, exhaustDelayFeedback, exhaustDelayReturn;
 function initAudio() {
   if (ac) { if (ac.state === 'suspended') ac.resume(); applyAudioProfile(); return; }
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
@@ -3363,12 +3677,57 @@ function initAudio() {
   const sS = ac.createBufferSource(); sS.buffer = nBuf; sS.loop = true;
   const sF = ac.createBiquadFilter(); sF.type = 'bandpass'; sF.frequency.value = 1400; sF.Q.value = 7;
   scrG = ac.createGain(); scrG.gain.value = 0; sS.connect(sF); sF.connect(scrG); scrG.connect(ac.destination); sS.start();
+
+  // Combustion exhaust pulse layer follows cylinder firing frequency.
+  exhaustOsc=ac.createOscillator(); exhaustOsc.type='sawtooth';
+  exhaustFilter=ac.createBiquadFilter(); exhaustFilter.type='lowpass'; exhaustFilter.frequency.value=720; exhaustFilter.Q.value=.8;
+  exhaustGain=ac.createGain(); exhaustGain.gain.value=0; exhaustOsc.connect(exhaustFilter); exhaustFilter.connect(exhaustGain); exhaustGain.connect(ac.destination); exhaustOsc.start();
+  // Throttle-sensitive intake/turbo hiss, made from the same local noise buffer.
+  inductionSource=ac.createBufferSource(); inductionSource.buffer=nBuf; inductionSource.loop=true;
+  inductionFilter=ac.createBiquadFilter(); inductionFilter.type='bandpass'; inductionFilter.frequency.value=850; inductionFilter.Q.value=.72;
+  inductionGain=ac.createGain(); inductionGain.gain.value=0; inductionSource.connect(inductionFilter); inductionFilter.connect(inductionGain); inductionGain.connect(ac.destination); inductionSource.start();
+  // Electric motor layer used by the Cybertruck, with no combustion pulse.
+  evOsc=ac.createOscillator(); evOsc.type='sine'; evFilter=ac.createBiquadFilter(); evFilter.type='lowpass'; evFilter.frequency.value=2600;
+  evGain=ac.createGain(); evGain.gain.value=0; evOsc.connect(evFilter); evFilter.connect(evGain); evGain.connect(ac.destination); evOsc.start();
+
+  // Richer combustion layers: cylinder-fire harmonics, crankshaft low end and exhaust texture.
+  // These are lightweight local synthesis layers, not loud single-frequency beeps.
+  firePulseOsc=ac.createOscillator(); firePulseOsc.type='square';
+  firePulseFilter=ac.createBiquadFilter(); firePulseFilter.type='lowpass'; firePulseFilter.frequency.value=980; firePulseFilter.Q.value=1.15;
+  firePulseGain=ac.createGain(); firePulseGain.gain.value=0;
+  firePulseOsc.connect(firePulseFilter); firePulseFilter.connect(firePulseGain); firePulseGain.connect(ac.destination); firePulseOsc.start();
+
+  engineSubOsc=ac.createOscillator(); engineSubOsc.type='triangle';
+  engineSubFilter=ac.createBiquadFilter(); engineSubFilter.type='lowpass'; engineSubFilter.frequency.value=155;
+  engineSubGain=ac.createGain(); engineSubGain.gain.value=0;
+  engineSubOsc.connect(engineSubFilter); engineSubFilter.connect(engineSubGain); engineSubGain.connect(ac.destination); engineSubOsc.start();
+
+  exhaustNoiseSource=ac.createBufferSource(); exhaustNoiseSource.buffer=nBuf; exhaustNoiseSource.loop=true;
+  exhaustNoiseFilter=ac.createBiquadFilter(); exhaustNoiseFilter.type='lowpass'; exhaustNoiseFilter.frequency.value=560; exhaustNoiseFilter.Q.value=.62;
+  exhaustNoiseGain=ac.createGain(); exhaustNoiseGain.gain.value=0;
+  exhaustNoiseSource.connect(exhaustNoiseFilter); exhaustNoiseFilter.connect(exhaustNoiseGain); exhaustNoiseGain.connect(ac.destination); exhaustNoiseSource.start();
+
+  // A quiet short exhaust reflection adds depth without muddying the main engine tone.
+  exhaustDelay=ac.createDelay(.18); exhaustDelay.delayTime.value=.075;
+  exhaustDelayFilter=ac.createBiquadFilter(); exhaustDelayFilter.type='lowpass'; exhaustDelayFilter.frequency.value=780;
+  exhaustDelayFeedback=ac.createGain(); exhaustDelayFeedback.gain.value=.12;
+  exhaustDelayReturn=ac.createGain(); exhaustDelayReturn.gain.value=.10;
+  exhaustGain.connect(exhaustDelay); exhaustDelay.connect(exhaustDelayFilter);
+  exhaustDelayFilter.connect(exhaustDelayFeedback); exhaustDelayFeedback.connect(exhaustDelay);
+  exhaustDelayFilter.connect(exhaustDelayReturn); exhaustDelayReturn.connect(ac.destination);
   applyAudioProfile();
 }
 function applyAudioProfile() {
   if (!o1) return;
-  const p = curCar().snd;
+  const p = curCar().snd, layout=ENGINE_LAYOUT[curCar().id] || ENGINE_LAYOUT.apex;
   o1.type = p.wave; o2.type = p.wave === 'triangle' ? 'sine' : 'triangle'; engLP.Q.value = p.q;
+  exhaustOsc.type = layout.ev ? 'sine' : (layout.tone==='crossplaneV8' || layout.tone==='raceV8' ? 'sawtooth' : (layout.cyl>=10 ? 'sawtooth' : 'triangle'));
+  exhaustFilter.Q.value = layout.tone==='crossplaneV8' || layout.tone==='raceV8' ? 1.25 : (layout.tone==='flat6' ? 1.05 : .82);
+  inductionFilter.Q.value = layout.tone==='w16' || layout.tone==='v8TwinTurbo' ? 1.35 : (layout.tone==='i6Turbo' || layout.tone==='boxer4' ? .95 : .72);
+  firePulseOsc.type = layout.ev ? 'sine' : (layout.tone==='crossplaneV8' || layout.tone==='raceV8' || layout.tone==='v8' ? 'square' : 'sawtooth');
+  firePulseFilter.Q.value = layout.tone==='w16' || layout.tone==='v8TwinTurbo' ? 1.45 : (layout.tone==='flat6' ? 1.18 : .92);
+  engineSubOsc.type = layout.tone==='crossplaneV8' || layout.tone==='raceV8' ? 'square' : 'triangle';
+  exhaustNoiseFilter.Q.value = layout.tone==='flat6' || layout.tone==='boxer4' ? .92 : .62;
 }
 function sfxBurst(freq, vol, len, type = 'lowpass') {
   if (!ac) return;
@@ -3392,6 +3751,7 @@ let camLagX = 0, camLagZ = 0, camLagY = 0;
 let pitch = 0, pv = 0, roll = 0, rv = 0, heave = 0, hv = 0, slipDeg = 0;
 let dist = 0, time = 0, cashEarned = 0, skillPts = 0, combo = 0, comboT = 0, comboMsg = '', hit = 0, off = 0;
 let modeTimer = 35, nextCp = 450, bombMin = 22, driftScore = 0, passed = 0, peakKmh = 0;
+let jumpY=0, jumpVy=0, jumpSlowmoTimer=0, jumpCineTimer=0, jumpCamBlend=0, nextRampAttempt=10;
 
 const K = {}; let tLeft = 0, tRight = 0, tSteer = 0, tGas = 0, tBrk = 0, tHand = 0, tNos = 0, tiltOn = false, tiltVal = 0;
 function lockLandscape(){try{const el=document.documentElement;const p=el.requestFullscreen?el.requestFullscreen({navigationUI:'hide'}):el.webkitRequestFullscreen?el.webkitRequestFullscreen():null;Promise.resolve(p).then(()=>{try{screen.orientation?.lock?.('landscape').catch(()=>{});}catch{}}).catch(()=>{});try{screen.orientation?.lock?.('landscape').catch(()=>{});}catch{}}catch{}}
@@ -3408,6 +3768,9 @@ function resetRun() {
   cpGate.position.z = -180;
   rival.root.visible = (save.mode === 'duel');
   rival.x = 1.8; rival.z = -14; rival.speed = Math.max(46, curCar().topSpd * 0.85);
+  jumpY=jumpVy=jumpSlowmoTimer=jumpCineTimer=jumpCamBlend=0;
+  rampCarrier.active=false; rampCarrier.triggered=false; rampCarrier.hitCd=0; rampCarrier.root.visible=false;
+  nextRampAttempt=3+rnd()*3;
   traffic.forEach((c, i) => {
     const l = i % 4;
     c.lane = c.targetLane = l; c.x = LANE_X[l]; c.z = -52 - i * 34;
@@ -3416,6 +3779,7 @@ function resetRun() {
     c.root.rotation.y = c.oncoming ? Math.PI : 0;
     c.done = false; c.sigDir = 0; c.sigT = 0; c.changing = false; c.cd = 6 + rnd()*14;
     c.pitch = c.pv = c.roll = c.rv = 0; c.hitCd = 0;
+    c.prevX=c.x; c.prevZ=c.z;
     c.root.position.set(c.x, 0, c.z);
   });
 }
@@ -3504,6 +3868,17 @@ function stepPhysics(h) {
   time += h; shiftT = Math.max(0, shiftT - h);
   comboT = Math.max(0, comboT - h); if (comboT <= 0) { combo = 0; comboMsg = ''; }
   hit = Math.max(0, hit - h * 2.4);
+
+  // Ballistic ramp-jump arc. All vehicle parts ride on carRoot, so wheels/lights stay attached mid-air.
+  if (jumpY > 0 || jumpVy > 0) {
+    jumpVy -= 18.5*h; jumpY += jumpVy*h;
+    if (jumpY <= 0) {
+      jumpY=0; jumpVy=0; hv+=.9; rattleT=Math.max(rattleT,.72);
+      spawnP(x,.12,1.4,-.7,.9,2.5,.46,.68,.78,.94,.34);
+      spawnP(x,.12,1.4,.7,.8,2.4,.42,.76,.82,.92,.30);
+      sfxBurst(125,.27,.22,'lowpass');
+    }
+  }
 
   const gp = navigator.getGamepads?.()[0];
   const gB = i => gp?.buttons[i]?.value || 0;
@@ -3643,6 +4018,7 @@ function stepPhysics(h) {
 
   // Traffic AI + Collisions + Near Misses (skipped in Speed Check no-vehicle mode)
   if (save.mode !== 'speedcheck' && save.mode !== 'citytour') for (const tc2 of traffic) {
+    tc2.prevX=tc2.x; tc2.prevZ=tc2.z;
     tc2.cd -= h;
     if (!tc2.oncoming && !tc2.changing && tc2.sigT <= 0 && tc2.cd <= 0 && tc2.z > -115 && tc2.z < -42) {
       if (rnd() < 0.28) { // occasional & random, not every single car!
@@ -3670,34 +4046,9 @@ function stepPhysics(h) {
     tc2.pv += (-tc2.pitch*38 - tc2.pv*7)*h; tc2.pitch = clamp(tc2.pitch + tc2.pv*h, -0.08, 0.08);
     tc2.rv += (-tc2.roll*34 - tc2.rv*6.8)*h; tc2.roll = clamp(tc2.roll + tc2.rv*h, -0.10, 0.10);
 
-    if (tc2.hitCd <= 0 && Math.abs(tc2.x - x) < tc2.hitW && Math.abs(tc2.z) < tc2.hitL) {
-      const side = x < tc2.x ? -1 : 1;
-      const scrape = Math.abs(tc2.x - x) > 1.25;
-      tc2.hitCd = 0.38; // prevent stacking impulse every frame!
-      // Push cleanly apart so cars never stay stuck overlapping
-      if (scrape) x = clamp(tc2.x + side * 2.02, -6.4, 6.4);
-      else tc2.z = -10.5;
-      const crashKmh = vf * 3.6;
-      if (crashKmh >= crashLimitKmh) {
-        triggerCarBlast(crashKmh, crashLimitKmh);
-        break;
-      }
-      // Slightly punchier impact physics while still staying controlled
-      vf *= scrape ? 0.86 : 0.62;
-      vl += side * (scrape ? 2.4 : 3.6);
-      hit = scrape ? 0.48 : 0.95;
-      rattleT = scrape ? 0.28 : 0.58;
-      combo = 0; comboT = 0;
-      pv += scrape ? 0.52 : 1.35;
-      rv += side * (scrape ? 0.82 : 1.35);
-      hv -= 0.52;
-      yaw = clamp(yaw + side * (scrape ? 0.05 : 0.085), -0.28, 0.28);
-      tc2.pv -= 0.9;
-      tc2.rv -= side * 1.3;
-      spawnSparks((x+tc2.x)/2, 0.58, -1.2, 28);
-      // Dark flying debris puffs on collision
-      for (let d=0; d<6; d++) spawnP((x+tc2.x)/2, 0.48, -1.1, (rnd()-0.5)*5, 1.5+rnd()*3, (rnd()-0.5)*4, 0.5+rnd()*0.3, 0.22, 0.22, 0.25, 0.24);
-      sfxBurst(450, 0.55, 0.38);
+    // Continuous contact separation prevents cars and cargo trucks passing through the player.
+    if (resolvePlayerTrafficContact(tc2)) {
+      if (state !== 'race') break;
     }
     if (tc2.z > 0.5 && !tc2.done) {
       tc2.done = true; passed++;
@@ -3718,6 +4069,44 @@ function stepPhysics(h) {
     }
     tc2.root.position.set(tc2.x, 0, tc2.z);
     tc2.body.rotation.set(tc2.pitch, 0, tc2.roll);
+  }
+
+  if (save.mode !== 'speedcheck' && save.mode !== 'citytour') resolveTrafficVehiclePairs();
+
+  // 75% chance per scheduled attempt. Failed rolls retry soon; successful trucks
+  // are spawned far enough ahead to be easy to spot and approach.
+  if (!['speedcheck','citytour'].includes(save.mode) &&
+      !rampCarrier.active && time >= nextRampAttempt) {
+    if (rnd() < 0.75) {
+      spawnRampCarrier();
+      nextRampAttempt = time + 18 + rnd()*8;
+    } else {
+      nextRampAttempt = time + 5 + rnd()*5;
+    }
+  }
+  if (rampCarrier.active) {
+    rampCarrier.hitCd=Math.max(0,(rampCarrier.hitCd||0)-h);
+    rampCarrier.z += (vf-rampCarrier.speed)*h;
+    rampCarrier.root.position.set(rampCarrier.x,0,rampCarrier.z);
+    for(const wheel of rampCarrier.wheelSpin) wheel.rotation.x -= rampCarrier.speed*h/.43;
+    // The low tail of the ramp reaches the player's front at this relative-Z window.
+    if (!rampCarrier.triggered && jumpY===0 && rampCarrier.z > -13.5 && rampCarrier.z < -7.5 &&
+        Math.abs(x-rampCarrier.x) < 1.42 && vf > 16.5) {
+      rampCarrier.triggered=true;
+      jumpY=.035; jumpVy=10.4+clamp(vf/85,0,1)*1.5;
+      jumpSlowmoTimer=1.25; jumpCineTimer=2.45;
+      vf*=1.025; pv-=.82; rattleT=Math.max(rattleT,.48);
+      triggerSkill('RAMP JUMP!',520,145);
+      for(let p=0;p<18;p++) spawnP(x+(rnd()-.5)*1.4,.18,1.2,(rnd()-.5)*3,.7+rnd()*2,2+rnd()*3,.5,.82,.76,.66,.24);
+      sfxBurst(210,.34,.34,'lowpass');
+      toast('RAMP JUMP!  SLOW MOTION');
+    }
+    resolvePlayerRampTruckContact();
+    if (rampCarrier.z > 24 || rampCarrier.z < -225) {
+      rampCarrier.active=false;
+      rampCarrier.root.visible=false;
+      nextRampAttempt=Math.max(nextRampAttempt,time+10+rnd()*8);
+    }
   }
 
   // ---- Mode-Specific Logic ----
@@ -3783,18 +4172,23 @@ let lastT = performance.now(), acc = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min((now - lastT) / 1000, 0.05); lastT = now;
-  for (acc = Math.min(acc + dt, 0.12); acc >= FIXED_DT; acc -= FIXED_DT) stepPhysics(FIXED_DT);
+  // Real-time countdown, scaled physics: the world slows to 32% speed during the jump shot.
+  jumpSlowmoTimer=Math.max(0,jumpSlowmoTimer-dt);
+  jumpCineTimer=Math.max(0,jumpCineTimer-dt);
+  const simScale=jumpSlowmoTimer>0?.32:1.0, simDt=dt*simScale;
+  jumpCamBlend += ((jumpCineTimer>0?1:0)-jumpCamBlend)*Math.min(1,dt*5.5);
+  for (acc = Math.min(acc + dt, 0.12); acc >= FIXED_DT; acc -= FIXED_DT) stepPhysics(FIXED_DT*simScale);
 
   const spdN = clamp(vf / 70, 0, 1);
-  U.t.value = (U.t.value + dt) % 600; U.off.value = off; U.cx.value = x; U.s.value = spdN;
+  U.t.value = (U.t.value + simDt) % 600; U.off.value = off; U.cx.value = x; U.s.value = spdN;
   envDustMat.uniforms.uTime.value=U.t.value;
   envDustMat.uniforms.uSpeed.value=clamp(vf/70,0,1);
-  updateNeonWalkers(dt);
   waterMat.uniforms.time.value=U.t.value;
   waterMat.uniforms.viewSize.value.set(Math.max(1,mainRT.width),Math.max(1,mainRT.height));
 
   // Player car transforms
-  carRoot.position.set(x, 0, 0);
+  carRoot.position.set(x, jumpY, 0);
+  if (contactShadowMesh) contactShadowMesh.visible = jumpY < .08;
   carRoot.rotation.y = -yaw;
   carAssembly.position.y = heave;
   const rat = rattleT > 0 ? Math.sin(U.t.value * 55) * 0.015 * rattleT : 0;
@@ -3812,14 +4206,14 @@ function frame(now) {
   // Wheels rotation & speed blur
   const blurF = clamp((vf - 10) / 36, 0, 1);
   blurDiscMat.opacity = blurF * 0.86;
-  wheels.forEach(w => w.rotation.x -= (vf * dt) / 0.35);
+  wheels.forEach(w => w.rotation.x -= (vf * simDt) / 0.35);
 
   // Particles
   for (let i = 0; i < MAX_P; i++) {
     const p = parts[i];
     if (!p.on) { pSz[i] = 0; continue; }
-    p.l -= dt; if (p.l <= 0) { p.on = false; pSz[i] = 0; continue; }
-    p.x += p.vx*dt; p.y += p.vy*dt; p.z += p.vz*dt; p.vy -= 4*dt;
+    p.l -= simDt; if (p.l <= 0) { p.on = false; pSz[i] = 0; continue; }
+    p.x += p.vx*simDt; p.y += p.vy*simDt; p.z += p.vz*simDt; p.vy -= 4*simDt;
     const f = p.l/p.ml;
     pPos[i*3]=p.x; pPos[i*3+1]=p.y; pPos[i*3+2]=p.z;
     pCol[i*3]=p.r*f; pCol[i*3+1]=p.g*f; pCol[i*3+2]=p.b*f; pSz[i]=p.s*(0.4+f*0.9);
@@ -3834,10 +4228,12 @@ function frame(now) {
   showroom.visible = !inRace && !editActive;
   road.visible = inRace || editActive;
   traffic.forEach(c => c.root.visible = inRace && save.mode !== 'speedcheck' && save.mode !== 'citytour');
+  rampCarrier.root.visible = inRace && rampCarrier.active;
   rain.visible = inRace && save.weather === 'rain';
   if (!inRace && !editActive) {
-    showDust.rotation.y += dt * 0.08;
+    showDust.rotation.y += simDt * 0.08;
     cityGrp.visible = metroGrp.visible = coastGrp.visible = alpineGrp.visible = desertGrp.visible = false;
+    metroStaticTerrain.visible = coastStaticTerrain.visible = alpineStaticTerrain.visible = false;
     skyDome.visible = sunDisc.visible = goldenRays.visible = envDust.visible = false;
   } else applyEnv();
 
@@ -3863,8 +4259,28 @@ function frame(now) {
   } else if (camMode === 1) {
     px = x + hiShake; py = 1.24 + heave + grvShake; pz = -0.78 + camLagZ*0.2; tx = x + vl*0.2; ty = 0.98 - pitch*5; tz = -22;
   } else {
-    px = x * 0.78 + camLagX + hiShake; py = 2.48 + camLagY + grvShake; pz = 7.05 + camLagZ + (boostOn ? 0.55 : 0);
-    tx = x * 0.88; ty = 0.85; tz = -7;
+    // Tall SUVs and pickups use a raised chase view so the bonnet/roof does not
+    // block the road ahead. Normal cars retain the original camera exactly.
+    const camCar = curCar();
+    const tallVehicleView = !!camCar && (
+      (Number(camCar.hgt) >= 1.55) ||
+      ['suv','pickup','truck'].includes(String(camCar.body || '').toLowerCase()) ||
+      ['jeep','baja','g63','rrsv','cyber'].includes(camCar.id)
+    );
+    const tallCamLift = tallVehicleView ? 0.78 : 0;
+    const tallCamLead = tallVehicleView ? 2.2 : 0;
+    px = x * 0.78 + camLagX + hiShake;
+    py = 2.48 + tallCamLift + camLagY + grvShake;
+    pz = 7.05 + camLagZ + (boostOn ? 0.55 : 0);
+    tx = x * 0.88; ty = 0.85 + (tallVehicleView ? 0.12 : 0); tz = -7 - tallCamLead;
+  }
+  // Short side-tracking camera shot during the ramp jump; it eases back to the player's selected camera.
+  if (inRace && jumpCamBlend > .001) {
+    const shotWobble=Math.sin(U.t.value*1.35)*.34;
+    const jpx=x+6.25+shotWobble, jpy=2.05+jumpY*.72, jpz=4.9+Math.cos(U.t.value*1.1)*.24;
+    const jtx=x, jty=.62+jumpY*.72, jtz=-1.35;
+    px += (jpx-px)*jumpCamBlend; py += (jpy-py)*jumpCamBlend; pz += (jpz-pz)*jumpCamBlend;
+    tx += (jtx-tx)*jumpCamBlend; ty += (jty-ty)*jumpCamBlend; tz += (jtz-tz)*jumpCamBlend;
   }
   cam.fov = editActive ? (cam.aspect < 1 ? 74 : 56) : (cam.aspect < 1 ? 74 : 56) + 22*spdN*spdN + (boostOn ? 8 : 0);
   cam.updateProjectionMatrix();
@@ -3882,7 +4298,7 @@ function frame(now) {
   comp.uniforms.bloom.value = (bioProf.base + (boostOn ? bioProf.nAdd : 0) + (editActive ? .28 : 0)) * qScale;
   bright.uniforms.th.value = editActive ? .48 : boostOn ? bioProf.th : Math.min(0.92, bioProf.th + 0.14);
   comp.uniforms.hit.value = editActive ? .055 + .075*(.5+.5*Math.sin(U.t.value*4.4)) : hit;
-  comp.uniforms.motion.value = editActive ? (save.quality==='low' ? 0 : .24 + .10*Math.sin(U.t.value*5)) : ((save.biome==='metro'||save.biome==='coast'||save.biome==='desert') && save.quality!=='low' ? spdN*.78 : 0);
+  comp.uniforms.motion.value = (editActive ? (save.quality==='low' ? 0 : .24 + .10*Math.sin(U.t.value*5)) : ((save.biome==='metro'||save.biome==='coast'||save.biome==='desert') && save.quality!=='low' ? spdN*.78 : 0)) + (save.quality!=='low' ? jumpCamBlend*.18 : 0);
   $('nitroGlow').style.opacity = boostOn ? String(bioProf.glow) : '0';
 
   // Planar reflection pass (only during race — prevents lag/flicker under showroom stage!)
@@ -3907,15 +4323,33 @@ function frame(now) {
 
   // Audio update
   if (ac && o1) {
-    const p = curCar().snd, m = save.volMaster;
-    const f = p.base + (rpm / 8000) * (p.base * 3.4);
-    o1.frequency.value = f; o2.frequency.value = f * p.mul;
-    engLP.frequency.value = p.filt + rpm * 0.2 + thr * 900;
-    engG.gain.value = state === 'race' ? (0.055 + thr * 0.085) * m * save.volEng : 0;
-    turboO.frequency.value = 1500 + turbo * 2200;
-    turboG.gain.value = state === 'race' ? turbo * 0.028 * m * save.volSfx : 0;
-    windG.gain.value = state === 'race' ? Math.pow(vf / 70, 2) * 0.22 * m * save.volSfx : 0;
-    scrG.gain.value = state === 'race' ? clamp((Math.abs(slipDeg) - 6)/18, 0, 1) * 0.08 * m * save.volSfx : 0;
+    const car=curCar(), p=car.snd, layout=ENGINE_LAYOUT[car.id] || ENGINE_LAYOUT.apex, m=save.volMaster;
+    const ar=clamp(rpm/8000,0,1), audioSlow=jumpSlowmoTimer>0?.78:1;
+    const firingHz = Math.max(12,(rpm/60)*(layout.ev?1:Math.max(1,layout.cyl/2)));
+    const f = p.base + ar * (p.base * 3.05);
+    const load = clamp(thr*.72 + ar*.28, .10, 1.0);
+    o1.frequency.value = f*audioSlow; o2.frequency.value = f*p.mul*audioSlow;
+    engLP.frequency.value = p.filt + rpm * 0.16 + thr * 760;
+    engG.gain.value = state === 'race' ? (layout.ev ? .029+thr*.035 : .032 + thr * .061) * m * save.volEng : 0;
+    exhaustOsc.frequency.value = layout.ev ? 35 : firingHz*audioSlow;
+    exhaustFilter.frequency.value = 210 + ar*760 + thr*220;
+    exhaustGain.gain.value = state==='race' && !layout.ev ? (.007+thr*.020)*layout.exhaust*m*save.volEng : 0;
+    firePulseOsc.frequency.value = firingHz*audioSlow;
+    firePulseFilter.frequency.value = 420 + ar*1180 + thr*260;
+    firePulseGain.gain.value = state==='race' && !layout.ev ? (.0018 + load*.0052)*layout.exhaust*m*save.volEng : 0;
+    engineSubOsc.frequency.value = Math.max(12,(rpm/60)*audioSlow);
+    engineSubFilter.frequency.value = 78 + ar*115;
+    engineSubGain.gain.value = state==='race' && !layout.ev ? (.003 + load*.0045)*(layout.cyl>=8?1.12:.82)*m*save.volEng : 0;
+    exhaustNoiseFilter.frequency.value = 190 + ar*460 + thr*360;
+    exhaustNoiseGain.gain.value = state==='race' && !layout.ev ? (.0012 + load*.0048)*layout.exhaust*m*save.volEng : 0;
+    inductionFilter.frequency.value = 430 + ar*1420 + turbo*1050;
+    inductionGain.gain.value = state==='race' ? thr*(.003+turbo*.010)*layout.induction*m*save.volSfx : 0;
+    evOsc.frequency.value = 64 + clamp(vf,0,90)*10.5 + thr*220;
+    evGain.gain.value = state==='race' && layout.ev ? (.030+thr*.045)*m*save.volEng : 0;
+    turboO.frequency.value = 1250 + turbo * 2450;
+    turboG.gain.value = state === 'race' ? turbo * (layout.ev?.004:.024) * m * save.volSfx : 0;
+    windG.gain.value = state === 'race' ? Math.pow(vf / 70, 2) * 0.18 * m * save.volSfx : 0;
+    scrG.gain.value = state === 'race' ? clamp((Math.abs(slipDeg) - 6)/18, 0, 1) * 0.075 * m * save.volSfx : 0;
   }
 
   // Race HUD
