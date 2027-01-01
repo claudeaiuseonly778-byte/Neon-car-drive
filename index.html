@@ -293,7 +293,7 @@ input[type=range]{width:130px;accent-color:var(--cyan)}
 .reveal-ring:after{inset:25px;border-style:solid;opacity:.48}
 .reveal-core{width:74px;height:74px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 34% 25%,#fff,color-mix(in srgb,var(--reveal-accent),#182235 48%) 24%,#090d16 72%);color:white;font:italic 900 22px Georgia,serif;text-shadow:0 2px 10px #000;box-shadow:0 0 35px color-mix(in srgb,var(--reveal-accent),transparent 35%)}
 .reveal-brand{color:var(--reveal-accent);font:900 9px monospace;letter-spacing:.2em;position:relative}
-#revealName{position:relative;margin:8px 0 5px;color:#fff;font:italic 900 clamp(24px,5vw,37px)/1.08 Georgia,serif;letter-spacing:.02em;text-shadow:0 5px 22px rgba(0,0,0,.55)}
+#revealName{position:relative;margin:7px 0 5px;color:#fff;font:italic 900 clamp(17px,3.4vw,26px)/1.12 Georgia,serif;letter-spacing:.025em;text-shadow:0 4px 18px rgba(0,0,0,.58)}
 .reveal-class{color:#e3cda8;font:800 10px monospace;letter-spacing:.13em}
 .reveal-track{margin:18px auto 4px;color:#fff;font:900 10px monospace;letter-spacing:.12em}
 .reveal-vibe{color:#8b9cb4;font:800 8px monospace;letter-spacing:.16em}
@@ -381,7 +381,10 @@ html,body{height:100dvh;height:100vh;width:100vw;overflow:hidden;overscroll-beha
 .reveal-btn.primary{background:linear-gradient(120deg,#b78a50,#e9cf9e);box-shadow:0 0 18px rgba(231,194,134,.18)}
 canvas.gl.cinematic-edit{filter:saturate(1.22) contrast(1.12) brightness(1.045);transform-origin:center center;will-change:transform,filter;animation:editCameraDance 3.6s cubic-bezier(.45,0,.55,1) infinite}
 @keyframes editCameraDance{0%,100%{transform:translate3d(0,0,0)}16%{transform:translate3d(-.18%,.14%,0)}32%{transform:translate3d(.18%,-.16%,0)}48%{transform:translate3d(0,.2%,0)}63%{transform:translate3d(-.13%,-.12%,0)}79%{transform:translate3d(.14%,.12%,0)}}
-@media(max-width:680px){.edit-corner{font-size:7px;top:calc(clamp(34px,7.2vh,76px) + 8px)}.edit-corner-left{left:9px}.edit-corner-right{right:9px}.reveal-panel{width:96vw;padding:8px 8px 7px;bottom:calc(clamp(34px,7.2vh,76px) + 7px)}#revealName{font-size:clamp(24px,7vw,38px)}.reveal-actions{flex-direction:row}.reveal-btn{width:auto;flex:1;padding:8px 5px}.reveal-track{font-size:8px}}
+@media(max-width:680px){.edit-corner{font-size:7px;top:calc(clamp(34px,7.2vh,76px) + 8px)}.edit-corner-left{left:9px}.edit-corner-right{right:9px}.reveal-panel{width:96vw;padding:8px 8px 7px;bottom:calc(clamp(34px,7.2vh,76px) + 7px)}#revealName{font-size:clamp(15px,4.1vw,23px)!important;line-height:1.05}.reveal-actions{flex-direction:row}.reveal-btn{width:auto;flex:1;padding:8px 5px}.reveal-track{font-size:8px}}
+/* Compact purchase-only title; garage car names are unaffected. */
+#purchaseReveal #revealName{font-size:clamp(18px,3.6vw,31px)!important;line-height:1.05;letter-spacing:.018em;margin:3px 0 4px}
+
 
 </style>
 </head>
@@ -2530,7 +2533,7 @@ function buildPlayerCar() {
   }
   wheelPivots = [];
   if (underglowMesh) {
-    carRoot.remove(underglowMesh);
+    carAssembly.remove(underglowMesh);
     if (underglowMesh.geometry) underglowMesh.geometry.dispose();
     underglowMesh = null;
   }
@@ -2570,7 +2573,9 @@ function buildPlayerCar() {
   underglowMesh.rotation.x = -Math.PI / 2;
   underglowMesh.position.y = 0.035;
   underglowMesh.visible = save.underglow;
-  carRoot.add(underglowMesh);
+  // Vehicle underlight is parented to the animated assembly, so it pitches,
+  // rolls and rotates with the body during a ramp jump instead of staying flat.
+  carAssembly.add(underglowMesh);
 
   contactShadowMesh = new T.Mesh(new T.PlaneGeometry(W * 1.22, L * 1.20), contactMat);
   contactShadowMesh.rotation.x = -Math.PI / 2;
@@ -2772,10 +2777,18 @@ for(let i=0;i<14;i++) {
   b.position.set(side*(20+rnd()*9),h/2-1,z); b.castShadow=true; b.receiveShadow=true; metroGrp.add(b);
   const roof=new T.Mesh(new T.BoxGeometry(w*.9,.18,7.5),metroSteel); roof.position.set(b.position.x,h-1,z); metroGrp.add(roof);
 }
-// Long concrete shoulders and guardrails keep the road visually grounded.
+// Continuous concrete road edges are world-anchored, not part of the scrolling traffic scenery.
+// Keeping these long surfaces in metroStaticTerrain prevents the shoulder from sliding with the player.
 for(const side of [-1,1]) {
-  const curb=new T.Mesh(ensureUV2(new T.BoxGeometry(.42,.62,270)),metroConcrete); curb.position.set(side*7.72,.28,-125); curb.castShadow=true;curb.receiveShadow=true;metroGrp.add(curb);
-  const rail=new T.Mesh(new T.BoxGeometry(.16,.16,270),metroSteel); rail.position.set(side*7.45,.92,-125); metroGrp.add(rail);
+  const curb=new T.Mesh(ensureUV2(new T.BoxGeometry(.42,.62,1120)),metroConcrete);
+  curb.position.set(side*7.72,.28,-550); curb.castShadow=true; curb.receiveShadow=true;
+  metroStaticTerrain.add(curb);
+  const rail=new T.Mesh(new T.BoxGeometry(.16,.16,1120),metroSteel);
+  rail.position.set(side*7.45,.92,-550); rail.castShadow=true;
+  metroStaticTerrain.add(rail);
+}
+// Individual street lamps remain moving scenery; only the continuous road-edge surfaces stay fixed.
+for(const side of [-1,1]) {
   for(let i=0;i<12;i++) {
     const z=-i*23-8, pole=new T.Group();
     const shaft=new T.Mesh(new T.CylinderGeometry(.075,.11,5.2,7),metroSteel);shaft.position.y=2.6;pole.add(shaft);
@@ -2869,17 +2882,17 @@ for(const side of [-1,1]) {
   const snowRidge = makeTerrainMesh(31,1120,28,160,2.2,side*43,alpineSnowMat);
   snowRidge.position.set(side*29.5,1.25,-550); snowRidge.userData.fixedWorld=true; alpineStaticTerrain.add(snowRidge);
 
-  // Guardrail and posts sit outside the road edge, with a continuous reflective top rail.
+  // Continuous alpine guardrails are world-anchored with the snow shoulder, not recycled as moving props.
   const railGroup = new T.Group();
-  const beam = new T.Mesh(new T.BoxGeometry(.19,.18,276),alpineSteel);
-  beam.position.set(side*8.45,.92,-125); beam.castShadow=true; railGroup.add(beam);
-  const lower = new T.Mesh(new T.BoxGeometry(.13,.12,276),alpineSteel);
-  lower.position.set(side*8.45,.46,-125); railGroup.add(lower);
-  for(let j=0;j<23;j++) {
+  const beam = new T.Mesh(new T.BoxGeometry(.19,.18,1120),alpineSteel);
+  beam.position.set(side*8.45,.92,-550); beam.castShadow=true; railGroup.add(beam);
+  const lower = new T.Mesh(new T.BoxGeometry(.13,.12,1120),alpineSteel);
+  lower.position.set(side*8.45,.46,-550); railGroup.add(lower);
+  for(let j=0;j<81;j++) {
     const post = new T.Mesh(new T.BoxGeometry(.14,.88,.18),alpineSteel);
-    post.position.set(side*8.45,.44,-j*12-8); post.castShadow=true; railGroup.add(post);
+    post.position.set(side*8.45,.44,-j*14-5); post.castShadow=true; railGroup.add(post);
   }
-  addM(railGroup,286,alpineGrp);
+  alpineStaticTerrain.add(railGroup);
 }
 
 // Distant jagged granite peaks with snow caps; the caps catch the alpine rim light.
@@ -3117,8 +3130,18 @@ const traffic = TDEFS.map((def, i) => {
 });
 traffic.forEach(v => { v.prevX=v.x; v.prevZ=v.z; });
 
-// Ramp carrier traffic event. A lowboy truck carries a broad, ridged loading ramp.
-// The player can line up behind it, drive up the ramp and launch into a short cinematic jump.
+// Ramp carrier traffic event. The player car is supported on the actual upper
+// surface of the ramp (not its centre plane), then launches only after the rear axle
+// clears the top hinge. This prevents the car from visually passing through the deck.
+const RAMP_LENGTH=10.2, RAMP_HALF_LENGTH=RAMP_LENGTH*.5;
+const RAMP_DECK_TOP_Y=1.24, RAMP_THICKNESS=.16;
+const RAMP_ANGLE=Math.asin(RAMP_DECK_TOP_Y/RAMP_LENGTH);
+const RAMP_ORIGIN_Y=RAMP_DECK_TOP_Y-(RAMP_THICKNESS*.5)*Math.cos(RAMP_ANGLE)-RAMP_HALF_LENGTH*Math.sin(RAMP_ANGLE);
+const RAMP_GEOMETRY = Object.freeze({
+  length:RAMP_LENGTH, halfLength:RAMP_HALF_LENGTH, width:3.36,
+  thickness:RAMP_THICKNESS, deckTopY:RAMP_DECK_TOP_Y,
+  angle:RAMP_ANGLE, originY:RAMP_ORIGIN_Y, originZ:9.0
+});
 const rampCarrier = (() => {
   const root = new T.Group();
   const chassisMat = new T.MeshPhysicalMaterial({ color:0x263747, metalness:.72, roughness:.34, clearcoat:.38 });
@@ -3152,16 +3175,27 @@ const rampCarrier = (() => {
     mudflap.rotation.x=-.08;
   }
   // Loading ramp hinged at the rear of the flatbed and sloping down toward the player.
-  const ramp = new T.Group(); ramp.position.set(0,.75,6.0); ramp.rotation.x=.112; root.add(ramp);
-  box(2.72,.16,6.05,deckMat,0,0,0,ramp);
+  // The ramp begins at the trailer's rear hinge and extends a full 8.4 m down to the road.
+  // Its upper edge overlaps the deck slightly; its lower lip sits close to road level.
+  const ramp = new T.Group();
+  ramp.position.set(0,RAMP_GEOMETRY.originY,RAMP_GEOMETRY.originZ);
+  ramp.rotation.x=RAMP_GEOMETRY.angle;
+  root.add(ramp);
+  const RAMP_LENGTH=RAMP_GEOMETRY.length, RAMP_HALF=RAMP_GEOMETRY.halfLength;
+  box(RAMP_GEOMETRY.width,RAMP_GEOMETRY.thickness,RAMP_LENGTH,deckMat,0,0,0,ramp);
   for(const side of [-1,1]) {
-    box(.12,.24,6.02,steelMat,side*1.30,.14,0,ramp);
-    box(.07,.075,5.8,hazardYellow,side*1.20,.105,0,ramp);
+    box(.12,.24,RAMP_LENGTH-.08,steelMat,side*(RAMP_GEOMETRY.width*.5-.03),.14,0,ramp);
+    box(.07,.075,RAMP_LENGTH-.28,hazardYellow,side*(RAMP_GEOMETRY.width*.5-.14),.105,0,ramp);
   }
-  for(let i=0;i<9;i++) {
-    const cross = box(2.46,.045,.10,i%2?steelMat:hazardYellow,0,.108,-2.65+i*.66,ramp);
-    cross.material = i%2 ? steelMat : hazardYellow;
+  // Full-width traction crossbars span the complete incline.
+  for(let i=0;i<18;i++) {
+    const z=RAMP_HALF-.27-i*.56;
+    box(RAMP_GEOMETRY.width-.26,.055,.12,i%2?steelMat:hazardYellow,0,.108,z,ramp);
   }
+  // High-visibility markers across the low, road-level lip.
+  const rampRedMat = new T.MeshStandardMaterial({color:0xc52f32,roughness:.55,metalness:.18});
+  const rampWhiteMat = new T.MeshStandardMaterial({color:0xe6e8e8,roughness:.48,metalness:.25});
+  for(let i=0;i<9;i++) box(.34,.09,.18,i%2?rampWhiteMat:rampRedMat,-1.36+i*.34,.12,RAMP_HALF-.06,ramp);
   // Twin hydraulic support struts and hinge brackets.
   for(const side of [-1,1]) {
     const strut = new T.Mesh(new T.CylinderGeometry(.055,.075,1.12,10),steelMat);
@@ -3179,7 +3213,7 @@ const rampCarrier = (() => {
   const shadow = new T.Mesh(new T.PlaneGeometry(3.2,15.5),contactMat);
   shadow.rotation.x=-Math.PI/2; shadow.position.y=.018; root.add(shadow);
   root.visible=false; scene.add(root);
-  return { root, wheelSpin, active:false, triggered:false, x:0, z:-90, speed:13.5, lane:1 };
+  return { root, wheelSpin, active:false, triggered:false, rampStage:0, supportPitch:0, x:0, z:-90, speed:13.5, lane:1 };
 })();
 
 function spawnRampCarrier() {
@@ -3193,13 +3227,45 @@ function spawnRampCarrier() {
   rampCarrier.z=-138-rnd()*18;
   // The carrier is slower than the player's car, but not so slow that it rushes
   // past the camera as soon as it appears. This keeps the ramp in view long enough.
-  rampCarrier.speed=Math.max(18, Math.min(vf*0.86, 72));
+  // Keep the carrier slower than the player even at modest approach speeds,
+  // so the ramp cannot drift away just before the car reaches its lower lip.
+  rampCarrier.speed=Math.max(6.8, Math.min(vf*0.55, 36));
   rampCarrier.active=true;
   rampCarrier.triggered=false;
+  rampCarrier.rampStage=0;
+  rampCarrier.supportPitch=0;
   rampCarrier.root.position.set(rampCarrier.x,0,rampCarrier.z);
   rampCarrier.root.rotation.set(0,0,0);
   rampCarrier.root.visible=true;
-  toast('RAMP TRUCK AHEAD — LINE UP WITH THE REAR RAMP!');
+}
+
+function respawnTrafficAheadOfCurrentPosition() {
+  // Traffic coordinates are player-relative: negative Z is ahead of the car.
+  // Recompute lane order from the player's CURRENT lateral position at the end
+  // of the 3-second cooldown, not from where the jump began.
+  const laneOrder=[0,1,2,3].sort((a,b)=>Math.abs(LANE_X[a]-x)-Math.abs(LANE_X[b]-x));
+  traffic.forEach((v,i)=>{
+    const lane=laneOrder[i%laneOrder.length];
+    const row=Math.floor(i/laneOrder.length);
+    const z=-(55 + row*26 + rnd()*4); // spawn at least 55 m ahead of the player's position NOW
+    v.lane=v.targetLane=lane;
+    v.x=LANE_X[lane];
+    v.z=z;
+    v.oncoming=(save.mode==='twoway' && lane<2);
+    v.speed=v.oncoming ? -(v.isTruck?14:18+rnd()*6) : (v.isTruck?15+rnd()*4:20+rnd()*8);
+    v.root.rotation.y=v.oncoming?Math.PI:0;
+    v.done=false; v.sigDir=0; v.sigT=0; v.changing=false;
+    v.cd=5+rnd()*8; v.hitCd=0;
+    v.pitch=v.pv=v.roll=v.rv=0;
+    v.prevX=v.x; v.prevZ=v.z;
+    v.root.position.set(v.x,0,v.z);
+    v.root.visible=true;
+  });
+  if (save.mode==='duel' && rival?.root) {
+    rival.z=-72;
+    rival.x=LANE_X[laneOrder[0]];
+    rival.root.position.set(rival.x,0,rival.z);
+  }
 }
 
 function pickSafeLane(zPos, ignore) {
@@ -3215,7 +3281,7 @@ function pickSafeLane(zPos, ignore) {
 // separates overlapping cars every physics step so they cannot tunnel through.
 function resolvePlayerTrafficContact(tc2) {
   const car=curCar();
-  if (jumpY>.55) return false; // airborne cars pass above ground traffic rather than clipping into it.
+  if (jumpTrafficHidden || jumpY>.55 || (rampCarrier.active && rampCarrier.rampStage===1)) return false; // no player contact while airborne or ramp-supported.
   const impactKmh=vf*3.6;
   const minX=(car.wid+tc2.hitW)*.5+.025;
   const minZ=(car.len+tc2.hitL)*.5+.06;
@@ -3264,15 +3330,22 @@ function resolvePlayerTrafficContact(tc2) {
     tc2.hitCd=.52;
     if (impactKmh>=crashLimitKmh) { triggerCarBlast(impactKmh,crashLimitKmh); return true; }
     const scrape=canResolveSide;
-    vf*=scrape?.91:.78;
-    vl+=side*(scrape?1.7:2.4);
-    hit=scrape?.42:.78; rattleT=scrape?.24:.48;
-    combo=0; comboT=0; pv+=scrape?.35:.88; rv+=side*(scrape?.55:.92); hv-=.28;
-    yaw=clamp(yaw+side*(scrape?.035:.065),-.28,.28);
-    tc2.pv-=.55; tc2.rv-=side*.75;
-    spawnSparks((x+tc2.x)*.5,.58,-1.05,18);
-    for(let d=0;d<4;d++) spawnP((x+tc2.x)*.5,.48,-1.0,(rnd()-.5)*4,1+rnd()*2.2,(rnd()-.5)*3,.42+rnd()*.2,.22,.22,.25,.20);
-    sfxBurst(scrape?720:260,scrape?.32:.48,scrape?.22:.34,'lowpass');
+    vf*=scrape?.93:.72;
+    vl+=side*(scrape?2.0:3.0);
+    hit=scrape?.52:.96; rattleT=scrape?.34:.68;
+    combo=0; comboT=0; pv+=scrape?.48:1.18; rv+=side*(scrape?.78:1.25); hv-=.42;
+    yaw=clamp(yaw+side*(scrape?.045:.085),-.32,.32);
+    // Give the struck vehicle its own suspension jolt, body roll and speed loss.
+    tc2.pv += approachingFromAhead ? .72 : -.44;
+    tc2.rv += side*(scrape?1.28:1.92);
+    tc2.speed *= scrape?.91:.78;
+    tc2.changing=false; tc2.sigT=0; tc2.sigDir=0;
+    collisionCineTimer=.58; collisionCineSide=side;
+    collisionCinePower=clamp(impactKmh/145,.42,1.18);
+    collisionSlowmoTimer=.12;
+    spawnSparks((x+tc2.x)*.5,.62,-1.05,scrape?20:30);
+    for(let d=0;d<(scrape?6:12);d++) spawnP((x+tc2.x)*.5,.52,-1.0,(rnd()-.5)*(scrape?4:6),.8+rnd()*(scrape?2.2:3.5),(rnd()-.5)*(scrape?3:5),.34+rnd()*.24,.48,.52,.60,.12+rnd()*.12);
+    sfxBurst(scrape?620:190,scrape?.42:.68,scrape?.28:.48,'lowpass');
   }
   return true;
 }
@@ -3331,10 +3404,15 @@ function resolveTrafficVehiclePairs() {
 }
 
 function resolvePlayerRampTruckContact() {
-  if (!rampCarrier.active || jumpY>.12 || rampCarrier.triggered) return;
+  if (!rampCarrier.active || jumpY>.12 || rampCarrier.triggered || rampCarrier.rampStage===1) return;
   const car=curCar();
-  // The inclined loading deck stays driveable; collision bounds cover the tractor
-  // and trailer body only, not the rear ramp surface.
+  // The ramp itself is a solid, supported driving corridor. Never let the broad
+  // trailer-body blocker push the player away while the car is aligned on the ramp.
+  const localRampZ=-rampCarrier.z-RAMP_GEOMETRY.originZ;
+  const carHalf=(car.len||4.5)*.5;
+  const insideRampFootprint=Math.abs(x-rampCarrier.x)<(RAMP_GEOMETRY.width+(car.wid||1.9))*.5 &&
+    localRampZ>=-RAMP_GEOMETRY.halfLength-carHalf && localRampZ<=RAMP_GEOMETRY.halfLength+carHalf;
+  if (insideRampFootprint) return;
   const truckCenterZ=rampCarrier.z-.82;
   const minX=(car.wid+2.72)*.5+.05;
   const minZ=(car.len+8.9)*.5+.08;
@@ -3751,7 +3829,13 @@ let camLagX = 0, camLagZ = 0, camLagY = 0;
 let pitch = 0, pv = 0, roll = 0, rv = 0, heave = 0, hv = 0, slipDeg = 0;
 let dist = 0, time = 0, cashEarned = 0, skillPts = 0, combo = 0, comboT = 0, comboMsg = '', hit = 0, off = 0;
 let modeTimer = 35, nextCp = 450, bombMin = 22, driftScore = 0, passed = 0, peakKmh = 0;
-let jumpY=0, jumpVy=0, jumpSlowmoTimer=0, jumpCineTimer=0, jumpCamBlend=0, nextRampAttempt=10;
+let jumpY=0, jumpVy=0, jumpSlowmoTimer=0, jumpCineTimer=0, jumpCamBlend=0, rampPitchVisual=0, jumpSpinElapsed=0, jumpSpinAngle=0, jumpSpinDuration=1.95, nextRampAttempt=10;
+// Traffic remains clear through flight and for three real-time seconds after touchdown.
+let jumpTrafficHidden=false;
+let jumpTrafficRespawnPending=false;
+let jumpTrafficRespawnTimer=0;
+// Short collision hit-stop and camera kick add weight without changing the driving camera FOV.
+let collisionCineTimer=0, collisionCineSide=0, collisionCinePower=0, collisionSlowmoTimer=0;
 
 const K = {}; let tLeft = 0, tRight = 0, tSteer = 0, tGas = 0, tBrk = 0, tHand = 0, tNos = 0, tiltOn = false, tiltVal = 0;
 function lockLandscape(){try{const el=document.documentElement;const p=el.requestFullscreen?el.requestFullscreen({navigationUI:'hide'}):el.webkitRequestFullscreen?el.webkitRequestFullscreen():null;Promise.resolve(p).then(()=>{try{screen.orientation?.lock?.('landscape').catch(()=>{});}catch{}}).catch(()=>{});try{screen.orientation?.lock?.('landscape').catch(()=>{});}catch{}}catch{}}
@@ -3768,8 +3852,10 @@ function resetRun() {
   cpGate.position.z = -180;
   rival.root.visible = (save.mode === 'duel');
   rival.x = 1.8; rival.z = -14; rival.speed = Math.max(46, curCar().topSpd * 0.85);
-  jumpY=jumpVy=jumpSlowmoTimer=jumpCineTimer=jumpCamBlend=0;
-  rampCarrier.active=false; rampCarrier.triggered=false; rampCarrier.hitCd=0; rampCarrier.root.visible=false;
+  jumpY=jumpVy=jumpSlowmoTimer=jumpCineTimer=jumpCamBlend=rampPitchVisual=jumpSpinElapsed=jumpSpinAngle=0;
+  jumpTrafficHidden=false; jumpTrafficRespawnPending=false; jumpTrafficRespawnTimer=0;
+  collisionCineTimer=collisionCineSide=collisionCinePower=collisionSlowmoTimer=0;
+  rampCarrier.active=false; rampCarrier.triggered=false; rampCarrier.rampStage=0; rampCarrier.supportPitch=0; rampCarrier.hitCd=0; rampCarrier.root.visible=false;
   nextRampAttempt=3+rnd()*3;
   traffic.forEach((c, i) => {
     const l = i % 4;
@@ -3873,7 +3959,13 @@ function stepPhysics(h) {
   if (jumpY > 0 || jumpVy > 0) {
     jumpVy -= 18.5*h; jumpY += jumpVy*h;
     if (jumpY <= 0) {
-      jumpY=0; jumpVy=0; hv+=.9; rattleT=Math.max(rattleT,.72);
+      jumpY=0; jumpVy=0; rampPitchVisual=0;
+      // Keep every traffic vehicle hidden for 3 seconds after touchdown.
+      // Their new positions are calculated from the player's position when this timer ends.
+      jumpTrafficHidden=true;
+      jumpTrafficRespawnPending=true;
+      jumpTrafficRespawnTimer=3.0;
+      hv+=.9; rattleT=Math.max(rattleT,.72);
       spawnP(x,.12,1.4,-.7,.9,2.5,.46,.68,.78,.94,.34);
       spawnP(x,.12,1.4,.7,.8,2.4,.42,.76,.82,.92,.30);
       sfxBurst(125,.27,.22,'lowpass');
@@ -3926,7 +4018,7 @@ function stepPhysics(h) {
   const utilityResponse = (c.body === 'truck' || c.body === 'pickup') ? 0.97 : (c.body === 'suv' || c.body === 'jeep') ? 0.98 : 1.0;
   const drive = (shiftT > 0 ? 0 : thr * tq * c.accel * massResponse * utilityResponse * uEng * fdAcc * (1 + turbo*0.24*uTur) * tcs * overCap) * (boostOn ? 1.72 : 1.0);
   const brakeF = brk * 32 * uBrk * (save.abs ? 0.96 : 1.0);
-  drafting = (save.mode !== 'speedcheck' && save.mode !== 'citytour') && traffic.some(tc2 => !tc2.oncoming && Math.abs(tc2.x - x) < 1.95 && tc2.z < -2.5 && tc2.z > -18.5);
+  drafting = !jumpTrafficHidden && (save.mode !== 'speedcheck' && save.mode !== 'citytour') && traffic.some(tc2 => !tc2.oncoming && Math.abs(tc2.x - x) < 1.95 && tc2.z < -2.5 && tc2.z > -18.5);
   if (vf * 3.6 > peakKmh) peakKmh = vf * 3.6;
   const dragMul = drafting ? 0.75 : 1.0; // -25% drag in slipstream!
   const surfDrag = (onGravel ? surface.offroadDrag : 0) + (vf > 35 ? Math.abs(steer) * 1.4 : 0);
@@ -4005,6 +4097,8 @@ function stepPhysics(h) {
   // Move road & world
   const mv = vf * h;
   off = (off + mv) % 600; dist += mv;
+  // Only discrete scenery props scroll. Long road-edge terrain, shoulders and guardrails live in
+  // their map's *StaticTerrain group and are deliberately not registered in `moving`.
   for (const [o, p] of moving) { if(o.userData?.fixedWorld) continue; o.position.z += mv; const wrapAt=o.userData?.loopAt || 22; if (o.position.z > wrapAt) o.position.z -= p; }
 
   // Emissive Nitro Exhaust Flame Particles
@@ -4089,21 +4183,99 @@ function stepPhysics(h) {
     rampCarrier.z += (vf-rampCarrier.speed)*h;
     rampCarrier.root.position.set(rampCarrier.x,0,rampCarrier.z);
     for(const wheel of rampCarrier.wheelSpin) wheel.rotation.x -= rampCarrier.speed*h/.43;
-    // The low tail of the ramp reaches the player's front at this relative-Z window.
-    if (!rampCarrier.triggered && jumpY===0 && rampCarrier.z > -13.5 && rampCarrier.z < -7.5 &&
-        Math.abs(x-rampCarrier.x) < 1.42 && vf > 16.5) {
-      rampCarrier.triggered=true;
-      jumpY=.035; jumpVy=10.4+clamp(vf/85,0,1)*1.5;
-      jumpSlowmoTimer=1.25; jumpCineTimer=2.45;
-      vf*=1.025; pv-=.82; rattleT=Math.max(rattleT,.48);
-      triggerSkill('RAMP JUMP!',520,145);
-      for(let p=0;p<18;p++) spawnP(x+(rnd()-.5)*1.4,.18,1.2,(rnd()-.5)*3,.7+rnd()*2,2+rnd()*3,.5,.82,.76,.66,.24);
-      sfxBurst(210,.34,.34,'lowpass');
-      toast('RAMP JUMP!  SLOW MOTION');
+
+    // The player's fixed world-Z is transformed into the ramp's local coordinates.
+    // Local +Z is the low rear lip; driving toward local -Z climbs toward the trailer deck.
+    const rampLocalZ=-rampCarrier.z-RAMP_GEOMETRY.originZ;
+    const carForRamp=curCar();
+    const carHalfLength=(carForRamp.len||4.5)*0.5;
+    const visualRampProfile=SCULPT_CARS[carForRamp.id] || CAR_VISUAL_PROFILES[carForRamp.id] || {};
+    const wheelbaseFactor=visualRampProfile.wheelbase ?? .31;
+    const wheelHalf=clamp((carForRamp.len||4.5)*wheelbaseFactor,1.15,1.85);
+    const rampHalfClearance=Math.max(.18,(RAMP_GEOMETRY.width-(carForRamp.wid||1.9))*.5-.055);
+    const centeredOnRamp=Math.abs(x-rampCarrier.x)<=rampHalfClearance+.10;
+    const frontAxleLocalZ=rampLocalZ-wheelHalf;
+    const rearAxleLocalZ=rampLocalZ+wheelHalf;
+    // Begin when the front wheels actually meet the lower lip, rather than when
+    // the car's centre merely passes near the truck.
+    const rampInRange=frontAxleLocalZ<=RAMP_GEOMETRY.halfLength+.10 &&
+                      rearAxleLocalZ>=-RAMP_GEOMETRY.halfLength-.10 &&
+                      frontAxleLocalZ>=-RAMP_GEOMETRY.halfLength-wheelHalf-.25;
+
+    if (!rampCarrier.triggered && rampCarrier.rampStage===0 && jumpY<.08 &&
+        rampInRange && centeredOnRamp && vf>8.5) {
+      rampCarrier.rampStage=1;
+      rampCarrier.supportPitch=0;
+    }
+
+    if (rampCarrier.rampStage===1) {
+      const rampOffset=rampCarrier.x-x;
+      // A physical-width constraint keeps the tyres on the ramp instead of letting
+      // the car slide through a side rail or drift off the edge.
+      const safeX=rampHalfClearance;
+      if (Math.abs(rampOffset)>safeX+.72) {
+        rampCarrier.rampStage=0;
+        rampCarrier.supportPitch=0;
+        jumpY=0; jumpVy=0; rampPitchVisual=0;
+        vf*=.58; vl=-Math.sign(rampOffset)*Math.max(2.2,Math.abs(vl)*.35);
+      } else {
+        // Guide gently to the centreline, then keep the whole car inside the ramp rails.
+        x+=clamp(rampOffset,-3.8*h,3.8*h);
+        const correctedOffset=x-rampCarrier.x;
+        if (Math.abs(correctedOffset)>safeX) {
+          x=rampCarrier.x+Math.sign(correctedOffset)*safeX;
+          vl=-Math.sign(correctedOffset)*Math.min(2.4,Math.abs(vl)*.35);
+        } else {
+          vl*=Math.max(0,1-4.8*h);
+        }
+
+        // Real support heights at the front and rear axles. The ramp's top face
+        // includes half its thickness; the old code used its centre plane and
+        // therefore placed the tyres 8 cm inside the metal deck.
+        const rampTopYAt=(localZ)=>{
+          if (localZ>RAMP_GEOMETRY.halfLength) return 0;
+          if (localZ>=-RAMP_GEOMETRY.halfLength) {
+            return RAMP_GEOMETRY.originY + (RAMP_GEOMETRY.thickness*.5)*Math.cos(RAMP_GEOMETRY.angle)
+              - localZ*Math.sin(RAMP_GEOMETRY.angle);
+          }
+          // The incline joins the flat trailer deck continuously at its upper hinge.
+          return RAMP_GEOMETRY.deckTopY;
+        };
+        const frontSupportY=rampTopYAt(rampLocalZ-wheelHalf);
+        const rearSupportY=rampTopYAt(rampLocalZ+wheelHalf);
+        const axleSpan=Math.max(.1,wheelHalf*2);
+        rampCarrier.supportPitch=clamp(Math.atan2(frontSupportY-rearSupportY,axleSpan),0,RAMP_GEOMETRY.angle);
+        // The car origin is at wheel-bottom ground height. Averaging the two axle
+        // support heights keeps both tyre rows above the ramp's top face.
+        jumpY=Math.max(0,(frontSupportY+rearSupportY)*.5+.012);
+        jumpVy=0;
+
+        // Launch only after the rear axle has moved fully onto the flat trailer deck.
+        if (rearAxleLocalZ<=-RAMP_GEOMETRY.halfLength-.20) {
+          rampCarrier.rampStage=2;
+          rampCarrier.triggered=true;
+          rampCarrier.supportPitch=0;
+          jumpY=RAMP_GEOMETRY.deckTopY+.045;
+          jumpTrafficHidden=true;
+          traffic.forEach(vehicle => { vehicle.root.visible=false; });
+          if (rival?.root) rival.root.visible=false;
+          jumpVy=8.8+clamp(vf/95,0,1)*3.2;
+          rampPitchVisual=.07;
+          jumpSpinElapsed=0; jumpSpinAngle=0;
+          jumpSlowmoTimer=1.75;
+          jumpCineTimer=3.15;
+          vf*=1.018; pv-=.66; rattleT=Math.max(rattleT,.58);
+          triggerSkill('',520,145);
+          for(let p=0;p<30;p++) spawnP(x+(rnd()-.5)*1.7,.22,1.2,(rnd()-.5)*3.4,.8+rnd()*2.6,2.2+rnd()*3.4,.5,.82,.76,.66,.28);
+          sfxBurst(190,.39,.36,'lowpass');
+        }
+      }
     }
     resolvePlayerRampTruckContact();
     if (rampCarrier.z > 24 || rampCarrier.z < -225) {
       rampCarrier.active=false;
+      rampCarrier.supportPitch=0;
+      rampCarrier.rampStage=0;
       rampCarrier.root.visible=false;
       nextRampAttempt=Math.max(nextRampAttempt,time+10+rnd()*8);
     }
@@ -4175,9 +4347,27 @@ function frame(now) {
   // Real-time countdown, scaled physics: the world slows to 32% speed during the jump shot.
   jumpSlowmoTimer=Math.max(0,jumpSlowmoTimer-dt);
   jumpCineTimer=Math.max(0,jumpCineTimer-dt);
-  const simScale=jumpSlowmoTimer>0?.32:1.0, simDt=dt*simScale;
+  collisionCineTimer=Math.max(0,collisionCineTimer-dt);
+  collisionSlowmoTimer=Math.max(0,collisionSlowmoTimer-dt);
+  const simScale=jumpSlowmoTimer>0?.32:(collisionSlowmoTimer>0?.62:1.0), simDt=dt*simScale;
   jumpCamBlend += ((jumpCineTimer>0?1:0)-jumpCamBlend)*Math.min(1,dt*5.5);
   for (acc = Math.min(acc + dt, 0.12); acc >= FIXED_DT; acc -= FIXED_DT) stepPhysics(FIXED_DT*simScale);
+  if (state==='race' && jumpTrafficRespawnPending) {
+    jumpTrafficRespawnTimer=Math.max(0,jumpTrafficRespawnTimer-dt);
+    if (jumpTrafficRespawnTimer<=0) {
+      respawnTrafficAheadOfCurrentPosition();
+      jumpTrafficRespawnPending=false;
+      jumpTrafficHidden=false;
+    }
+  }
+  // Complete one full 360-degree forward flip while the car is airborne.
+  if (state==='race' && (jumpY>.025 || jumpVy>.02) && jumpSpinElapsed<jumpSpinDuration) {
+    jumpSpinElapsed=Math.min(jumpSpinDuration,jumpSpinElapsed+dt);
+    jumpSpinAngle=Math.PI*2*(jumpSpinElapsed/jumpSpinDuration);
+  } else if (jumpY<=.025 && jumpVy<=0 && jumpCamBlend<=.001) {
+    // Keep the completed orbit angle through the landing shot; clear only after the camera returns.
+    jumpSpinAngle=0; jumpSpinElapsed=0;
+  }
 
   const spdN = clamp(vf / 70, 0, 1);
   U.t.value = (U.t.value + simDt) % 600; U.off.value = off; U.cx.value = x; U.s.value = spdN;
@@ -4189,10 +4379,20 @@ function frame(now) {
   // Player car transforms
   carRoot.position.set(x, jumpY, 0);
   if (contactShadowMesh) contactShadowMesh.visible = jumpY < .08;
+  const playerOnRampSupport = state==='race' && rampCarrier.active && rampCarrier.rampStage===1;
   carRoot.rotation.y = -yaw;
-  carAssembly.position.y = heave;
+  // Suppress normal suspension heave/roll while the tyres are on the steel deck;
+  // otherwise a negative suspension frame can pull the wheels back through it.
+  carAssembly.position.y = playerOnRampSupport ? Math.max(0,heave*.08) : heave;
   const rat = rattleT > 0 ? Math.sin(U.t.value * 55) * 0.015 * rattleT : 0;
-  carAssembly.rotation.set(pitch + rat, 0, roll + rat * 0.7);
+  const rampPitchTarget=playerOnRampSupport ? rampCarrier.supportPitch : 0;
+  if (playerOnRampSupport) rampPitchVisual=rampPitchTarget; // wheel support and visible body angle stay in sync
+  else rampPitchVisual += (rampPitchTarget-rampPitchVisual)*Math.min(1,dt*16);
+  carAssembly.rotation.set(
+    playerOnRampSupport ? rampPitchVisual + rat*.15 : pitch + rat + rampPitchVisual + jumpSpinAngle,
+    0,
+    playerOnRampSupport ? roll*.08 + rat*.1 : roll + rat * 0.7
+  );
   frontPivots.forEach(p => p.rotation.y = -steer * 0.28);
   steerGrp.rotation.z = -steer * 1.45;
   cockpit.visible = (state === 'race' && camMode === 2);
@@ -4227,7 +4427,8 @@ function frame(now) {
   const editActive = editCinematicActive && $('purchaseReveal')?.classList.contains('open');
   showroom.visible = !inRace && !editActive;
   road.visible = inRace || editActive;
-  traffic.forEach(c => c.root.visible = inRace && save.mode !== 'speedcheck' && save.mode !== 'citytour');
+  traffic.forEach(c => c.root.visible = inRace && !jumpTrafficHidden && save.mode !== 'speedcheck' && save.mode !== 'citytour');
+  if (save.mode === 'duel') rival.root.visible = inRace && !jumpTrafficHidden;
   rampCarrier.root.visible = inRace && rampCarrier.active;
   rain.visible = inRace && save.weather === 'rain';
   if (!inRace && !editActive) {
@@ -4276,16 +4477,31 @@ function frame(now) {
   }
   // Short side-tracking camera shot during the ramp jump; it eases back to the player's selected camera.
   if (inRace && jumpCamBlend > .001) {
-    const shotWobble=Math.sin(U.t.value*1.35)*.34;
-    const jpx=x+6.25+shotWobble, jpy=2.05+jumpY*.72, jpz=4.9+Math.cos(U.t.value*1.1)*.24;
-    const jtx=x, jty=.62+jumpY*.72, jtz=-1.35;
+    const spinP=clamp(jumpSpinElapsed/jumpSpinDuration,0,1);
+    const orbitA=-.92+spinP*1.84; // sweeping camera arc reveals the full flip from multiple angles.
+    const shotWobble=Math.sin(U.t.value*1.35)*.22;
+    const jpx=x+Math.sin(orbitA)*6.2+shotWobble;
+    const jpy=2.15+jumpY*.72+Math.sin(spinP*Math.PI)*.62;
+    const jpz=3.7+Math.cos(orbitA)*4.8+Math.cos(U.t.value*1.1)*.12;
+    const jtx=x, jty=.68+jumpY*.70, jtz=-1.4;
     px += (jpx-px)*jumpCamBlend; py += (jpy-py)*jumpCamBlend; pz += (jpz-pz)*jumpCamBlend;
     tx += (jtx-tx)*jumpCamBlend; ty += (jty-ty)*jumpCamBlend; tz += (jtz-tz)*jumpCamBlend;
+  }
+  if (inRace && collisionCineTimer>0 && jumpCamBlend<.08) {
+    const cp=clamp(collisionCineTimer/.58,0,1);
+    const fade=cp*cp*(3-2*cp);
+    const pulse=Math.sin((.58-collisionCineTimer)*42)*collisionCinePower*fade*.055;
+    px+=collisionCineSide*(.18+.32*collisionCinePower)*fade;
+    py+=.07*collisionCinePower*fade+Math.abs(pulse);
+    pz+=.12*fade;
+    tx+=collisionCineSide*.16*fade;
+    ty+=.04*fade;
   }
   cam.fov = editActive ? (cam.aspect < 1 ? 74 : 56) : (cam.aspect < 1 ? 74 : 56) + 22*spdN*spdN + (boostOn ? 8 : 0);
   cam.updateProjectionMatrix();
   cam.position.set(px, py, pz); cam.lookAt(tx, ty, tz);
-  cam.rotation.z += inRace && camMode === 2 ? roll*0.65 : roll*0.14;
+  cam.rotation.z += (inRace && camMode === 2 ? roll*0.65 : roll*0.14) +
+    (inRace && collisionCineTimer>0 ? collisionCineSide*collisionCinePower*.012*(collisionCineTimer/.58) : 0);
   cam.updateMatrixWorld();
 
   // Per-biome calibrated nitro bloom filter (prevents blinding whiteout in bright Desert/Coastal/Alpine!)
@@ -4374,14 +4590,14 @@ function drawRaceHUD() {
 
   // Blind spot arrows
   let bL=false, bR=false;
-  if (save.mode !== 'speedcheck' && save.mode !== 'citytour') for (const c of traffic) if (c.z>-8 && c.z<5) { const dx=c.x-x; if (dx<-1.8&&dx>-4.8) bL=true; if (dx>1.8&&dx<4.8) bR=true; }
+  if (!jumpTrafficHidden && save.mode !== 'speedcheck' && save.mode !== 'citytour') for (const c of traffic) if (c.z>-8 && c.z<5) { const dx=c.x-x; if (dx<-1.8&&dx>-4.8) bL=true; if (dx>1.8&&dx<4.8) bR=true; }
   $('bsLeft').classList.toggle('show', bL); $('bsRight').classList.toggle('show', bR);
 
   // Mini radar
   const rc = rCtx; rc.clearRect(0,0,118,152);
   rc.strokeStyle = 'rgba(0,234,255,0.22)'; rc.lineWidth = 1;
   for (let i=1;i<4;i++) { rc.beginPath(); rc.moveTo(i*29.5,0); rc.lineTo(i*29.5,152); rc.stroke(); }
-  if (save.mode !== 'speedcheck' && save.mode !== 'citytour') for (const c of traffic) {
+  if (!jumpTrafficHidden && save.mode !== 'speedcheck' && save.mode !== 'citytour') for (const c of traffic) {
     if (c.z < -70 || c.z > 20) continue;
     const rx = 59 + c.x * 7.2, ry = 114 + c.z * 1.45;
     rc.fillStyle = c.oncoming ? '#ff4d6d' : c.isTruck ? '#ffc83d' : '#94a3b8';
